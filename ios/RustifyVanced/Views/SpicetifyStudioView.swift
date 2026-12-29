@@ -298,7 +298,7 @@ struct SpicetifyStudioView: View {
                 Text("Actualizaciones (GitHub Releases)")
                     .font(.headline)
                     .foregroundColor(theme.textColor)
-                Text("Versión instalada: v3.3.3 · Descarga el .ipa actualizado para AltStore / SideStore.")
+                Text("Versión instalada: v3.4.0 · Descarga el .ipa actualizado para AltStore / SideStore.")
                     .font(.caption)
                     .foregroundColor(theme.subtextColor)
                 TextField("usuario/repo", text: $library.settings.githubRepo)
@@ -372,9 +372,9 @@ struct SpicetifyStudioView: View {
         checkingUpdate = true
         defer { checkingUpdate = false }
         do {
-            let info = try await MusicServices.checkGitHubRelease(repo: library.settings.githubRepo, currentVersion: "3.3.3")
+            let info = try await MusicServices.checkGitHubRelease(repo: library.settings.githubRepo, currentVersion: "3.4.0")
             releaseInfo = info
-            updateStatus = info.isNewer ? "Nueva versión v\(info.latestVersion) disponible" : "Tienes la última versión (v3.3.3)"
+            updateStatus = info.isNewer ? "Nueva versión v\(info.latestVersion) disponible" : "Tienes la última versión (v3.4.0)"
         } catch {
             updateStatus = error.localizedDescription
         }

@@ -236,6 +236,10 @@ fun MarketplaceTab(
                 label = "Buscar en la tienda",
                 labelled = false,
                 leading = Icons.Outlined.Search,
+                onClear = {
+                    input = ""
+                    if (query.isNotEmpty()) restart(newQuery = "")
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { restart(newQuery = input.trim()) }),
                 modifier = Modifier.padding(horizontal = Gutter)

@@ -893,7 +893,7 @@
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.3.3-gecko'
+      extensions: [], custom_apps: [], version: '3.4.0-gecko'
     },
     fetch: (url, opts) => origFetch(url, opts),
     ReactRouter: {

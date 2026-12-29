@@ -1080,14 +1080,20 @@ html, body, #main-view, #Desktop_LeftSidebar_Id, body.sb-panel #main-view + div,
 [data-testid="search-input"], form[role="search"] input {{
   background-color: var(--spice-card) !important;
   color: var(--spice-text) !important;
-  border-radius: 999px !important;
+  border-radius: 8px !important;
 }}
 
-[role="menu"]:not(.sb-sheet > *), [data-testid="context-menu"], [role="dialog"]:not(#onetrust-consent-sdk *) {{
+[role="menu"]:not(.sb-sheet > *):not(#context-menu > *), [data-testid="context-menu"]:not(#context-menu), [role="dialog"]:not(#onetrust-consent-sdk *):not(dialog[open]) {{
   background-color: var(--spice-card) !important;
   color: var(--spice-text) !important;
   border: 1px solid rgba(var(--spice-rgb-text), 0.1) !important;
   border-radius: calc(var(--spice-radius) + 4px) !important;
+}}
+#context-menu > [role="menu"], dialog[open] {{
+  background-color: var(--spice-card) !important;
+  color: var(--spice-text) !important;
+  border: 0 !important;
+  border-radius: 18px 18px 0 0 !important;
 }}
 
 [data-testid="herocard-click-handler"], [data-testid="card-click-handler"], .main-card-card {{

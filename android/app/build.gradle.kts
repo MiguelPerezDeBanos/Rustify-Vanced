@@ -24,8 +24,8 @@ android {
         applicationId = "com.rustify.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "3.3.3"
+        versionCode = 15
+        versionName = "3.4.0"
 
         ndk {
             abiFilters += listOf(targetAbi)

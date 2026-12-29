@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rustify.app.BuildConfig
 import com.rustify.app.bridge.RustCore
 import com.rustify.app.model.SpicetifyDesktopConfig
@@ -232,8 +233,8 @@ fun SpicetifyMarketplaceDrawer(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(text)
                             .heightIn(min = 48.dp)
                             .padding(start = 16.dp, end = 8.dp),
@@ -298,14 +299,15 @@ private fun TabStrip(current: Page, onSelect: (Page) -> Unit) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(
                         p.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
                         color = if (on) colors.onBackground else colors.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Box(
                     Modifier
-                        .width(40.dp)
+                        .width(36.dp)
                         .height(3.dp)
                         .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
                         .background(if (on) colors.primary else Color.Transparent)
@@ -355,6 +357,7 @@ private fun LazyListScope.themesPage(
                 label = "Filtrar temas...",
                 labelled = false,
                 leading = Icons.Outlined.Search,
+                onClear = { search = "" },
                 modifier = Modifier.padding(horizontal = Gutter).padding(bottom = 14.dp)
             )
             Column(Modifier.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -477,7 +480,7 @@ private fun AccentDot(color: Color?, name: String, selected: Boolean, onClick: (
             .background(color ?: colors.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (color == null) Text("Tema", style = MaterialTheme.typography.bodySmall.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize * 0.75f), color = colors.onBackground, maxLines = 1, softWrap = false)
+        if (color == null) Text("Auto", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = colors.onBackground, maxLines = 1, softWrap = false)
     }
 }
 
@@ -498,15 +501,15 @@ private fun PaletteForm(config: SpicetifyDesktopConfig, onConfigChanged: (Spicet
             StudioField(side, { side = it }, "Laterales", Modifier.weight(1f), "#000000")
         }
         if (!valid) Text("Usa seis cifras hexadecimales, como #1DB954.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MainButton("Aplicar colores", enabled = valid) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MainButton("Aplicar colores", modifier = Modifier.weight(1f), enabled = valid) {
                 onConfigChanged(
                     config.copy(customAccentHex = accent.trim(), customMainHex = main.trim(), customCardHex = card.trim(), customSidebarHex = side.trim()),
                     true
                 )
                 say("Colores aplicados")
             }
-            QuietButton("Usar los del tema") {
+            QuietButton("Del tema", modifier = Modifier.weight(1f)) {
                 onConfigChanged(config.copy(customAccentHex = "", customMainHex = "", customCardHex = "", customSidebarHex = ""), true)
                 say("Colores del tema restaurados")
             }
@@ -831,12 +834,12 @@ private fun LazyListScope.codePage(
         Column(Modifier.padding(horizontal = Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StudioField(css, { css = it }, "CSS", lines = 6..14)
             StudioField(js, { js = it }, "JavaScript", lines = 5..12)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MainButton("Aplicar", enabled = css != config.customCss || js != config.customJs) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MainButton("Aplicar", modifier = Modifier.weight(1f), enabled = css != config.customCss || js != config.customJs) {
                     onConfigChanged(config.copy(customCss = css, customJs = js), true)
                     say("Código aplicado")
                 }
-                QuietButton("Borrar todo", enabled = css.isNotBlank() || js.isNotBlank()) {
+                QuietButton("Borrar todo", modifier = Modifier.weight(1f), enabled = css.isNotBlank() || js.isNotBlank()) {
                     css = ""
                     js = ""
                     onConfigChanged(config.copy(customCss = "", customJs = ""), true)

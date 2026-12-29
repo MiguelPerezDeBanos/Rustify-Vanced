@@ -29,9 +29,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -227,9 +230,10 @@ internal fun StudioField(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     lines: IntRange = 1..1,
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape = RoundedCornerShape(10.dp),
     leading: ImageVector? = null,
     labelled: Boolean = true,
+    onClear: (() -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
@@ -238,8 +242,11 @@ internal fun StudioField(
         value = value,
         onValueChange = onChange,
         label = if (labelled) ({ Text(label) }) else null,
-        placeholder = { Text(placeholder ?: if (labelled) "" else label, color = colors.onSurfaceVariant) },
+        placeholder = { Text(placeholder ?: if (labelled) "" else label, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = leading?.let { { Icon(it, null) } },
+        trailingIcon = if (onClear != null && value.isNotEmpty()) {
+            { IconButton(onClick = onClear) { Icon(Icons.Outlined.Close, "Borrar búsqueda", tint = colors.onSurfaceVariant) } }
+        } else null,
         singleLine = lines.last == 1,
         minLines = lines.first,
         maxLines = lines.last,
@@ -271,7 +278,7 @@ internal fun MainButton(label: String, modifier: Modifier = Modifier, enabled: B
             CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -284,6 +291,6 @@ internal fun QuietButton(label: String, modifier: Modifier = Modifier, enabled: 
         border = BorderStroke(1.dp, colors.outline),
         modifier = modifier.heightIn(min = 48.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (enabled) colors.onBackground else colors.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (enabled) colors.onBackground else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
