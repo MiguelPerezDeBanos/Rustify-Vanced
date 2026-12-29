@@ -694,8 +694,86 @@
     const st = api && attempt(() => api.getState());
     return (st && ((st.token && st.token.accessToken) || st.accessToken)) || attempt(() => livePlatform.getSession().accessToken) || '';
   }
+  // Translates legitimate desktop `sp://` Cosmos data routes (playlists, library, catalog metadata, player state)
+  // to official Spotify HTTPS Web API endpoints. Ad/entitlement/DRM routes (`sp://ads/...`, `sp://product-state/...`)
+  // remain strictly unsupported.
+  function translateLegitSpRoute(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl.startsWith('sp://')) return null;
+    const clean = rawUrl.slice(5).split('?')[0].replace(/\/+$/, '');
+    const segs = clean.split('/').filter(Boolean);
+    if (!segs.length) return null;
+    const head = segs[0].toLowerCase();
+    if (head === 'ads' || head === 'product-state' || head === 'login' || head === 'storage-resolve' || head === 'audio-license') return null;
+    const extractId = (seg, type) => {
+      const p = String(seg || '').split(':');
+      if (p.length === 3 && p[0] === 'spotify' && p[1] === type && /^[A-Za-z0-9]+$/.test(p[2])) return p[2];
+      if (type === 'playlist' && p.length === 5 && p[0] === 'spotify' && p[1] === 'user' && p[3] === 'playlist' && /^[A-Za-z0-9]+$/.test(p[4])) return p[4];
+      return /^[A-Za-z0-9]+$/.test(seg || '') ? seg : null;
+    };
+    if (head === 'player' && (segs[1] === 'v2' || segs[1] === 'v1') && segs[2] === 'main') return { kind: 'player_state', url: '' };
+    if (head === 'core-playlist' && segs[1] === 'v1' && segs[2] === 'rootlist') return { kind: 'rootlist', url: 'https://api.spotify.com/v1/me/playlists?limit=50' };
+    if (head === 'core-playlist' && segs[1] === 'v1' && segs[2] === 'playlist' && segs[3]) {
+      const id = extractId(segs[3], 'playlist');
+      return id ? { kind: 'playlist', url: 'https://api.spotify.com/v1/playlists/' + id, id } : null;
+    }
+    if (head === 'core-collection') {
+      if (clean.includes('/tracks')) return { kind: 'collection_tracks', url: 'https://api.spotify.com/v1/me/tracks?limit=50' };
+      if (clean.includes('/albums')) return { kind: 'collection_albums', url: 'https://api.spotify.com/v1/me/albums?limit=50' };
+    }
+    const coreMap = { 'core-album': ['album', 'albums'], 'core-artist': ['artist', 'artists'], 'core-track': ['track', 'tracks'], 'core-show': ['show', 'shows'], 'core-episode': ['episode', 'episodes'] };
+    if (coreMap[head] && segs[2] === coreMap[head][0] && segs[3]) {
+      const id = extractId(segs[3], coreMap[head][0]);
+      return id ? { kind: coreMap[head][0], url: 'https://api.spotify.com/v1/' + coreMap[head][1] + '/' + id, id } : null;
+    }
+    if (head === 'metadata' && segs[2] && segs[3]) {
+      const plural = { track: 'tracks', album: 'albums', artist: 'artists', show: 'shows', episode: 'episodes' }[segs[2]];
+      if (!plural) return null;
+      const id = /^[0-9a-f]{32}$/i.test(segs[3]) ? attempt(() => SpURI.hexToId(segs[3]), null) : (/^[A-Za-z0-9]+$/.test(segs[3]) ? segs[3] : null);
+      return id ? { kind: segs[2], url: 'https://api.spotify.com/v1/' + plural + '/' + id, id } : null;
+    }
+    return null;
+  }
+
+  function shapeSpResponse(kind, data) {
+    if (!data || typeof data !== 'object') return data;
+    if (kind === 'playlist' && data.tracks && Array.isArray(data.tracks.items)) {
+      const rows = data.tracks.items.filter(x => x && x.track).map((x, idx) => {
+        const t = x.track;
+        return {
+          link: t.uri || '',
+          name: t.name || '',
+          length: Math.round((t.duration_ms || 0) / 1000),
+          rowId: String(idx),
+          addedAt: x.added_at ? Math.floor(Date.parse(x.added_at) / 1000) : 0,
+          artists: (t.artists || []).map(a => ({ link: a.uri || '', name: a.name || '' })),
+          album: t.album ? { link: t.album.uri || '', name: t.album.name || '', covers: t.album.images || [] } : {}
+        };
+      });
+      return Object.assign({ rows, playlist: { link: data.uri || '', name: data.name || '', totalLength: rows.length } }, data);
+    }
+    if (kind === 'rootlist' && Array.isArray(data.items)) {
+      return Object.assign({ rows: data.items.map(p => ({ link: p.uri || '', name: p.name || '', totalLength: (p.tracks && p.tracks.total) || 0 })) }, data);
+    }
+    if (kind === 'collection_tracks' && Array.isArray(data.items)) {
+      return Object.assign({ items: data.items.filter(x => x && x.track).map(x => ({ link: x.track.uri || '', name: x.track.name || '', artists: x.track.artists || [], album: x.track.album || {}, length: Math.round((x.track.duration_ms || 0) / 1000) })) }, data);
+    }
+    return data;
+  }
+
   async function cosmosRaw(method, url, body, headers) {
-    if (!/^https:/.test(url)) {
+    let targetUrl = url;
+    let spKind = null;
+    if (typeof url === 'string' && url.startsWith('sp://')) {
+      const translated = translateLegitSpRoute(url);
+      if (translated) {
+        if (translated.kind === 'player_state') {
+          return { status: 200, ok: true, headers: {}, body: normalizePlayerData(pstate()) || {} };
+        }
+        targetUrl = translated.url;
+        spKind = translated.kind;
+      }
+    }
+    if (!/^https:/.test(targetUrl)) {
       const shortUrl = String(url || '').slice(0, 80);
       pluginStatuses.set('__desktop_api:' + shortUrl, {
         name: 'API de escritorio',
@@ -705,7 +783,7 @@
       throw new Error('Solo existe en el cliente de escritorio: ' + url);
     }
     const m = String(method || 'GET').toUpperCase();
-    const u = new URL(url);
+    const u = new URL(targetUrl);
     const init = { method: m, headers: Object.assign({}, headers) };
     // The account token only ever goes to Spotify's own API hosts.
     if (/(^|\.)spotify\.com$/.test(u.hostname)) {
@@ -725,7 +803,8 @@
     if (!r.ok) return { status: r.status, ok: false, headers: respHeaders, body: { code: r.status, error: r.statusText, message: 'Failed to fetch', stack: undefined } };
     if (r.status === 204) return { status: 204, ok: true, headers: respHeaders, body: {} };
     const txt = await r.text();
-    return { status: r.status, ok: true, headers: respHeaders, body: attempt(() => JSON.parse(txt), txt) };
+    const parsed = attempt(() => JSON.parse(txt), txt);
+    return { status: r.status, ok: true, headers: respHeaders, body: spKind ? shapeSpResponse(spKind, parsed) : parsed };
   }
   const cosmos = (method, url, body, headers) => cosmosRaw(method, url, body, headers).then(r => r.body);
   const CosmosAsync = {
@@ -893,7 +972,7 @@
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.4.0-gecko'
+      extensions: [], custom_apps: [], version: '3.4.1-gecko'
     },
     fetch: (url, opts) => origFetch(url, opts),
     ReactRouter: {

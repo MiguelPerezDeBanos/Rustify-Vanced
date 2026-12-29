@@ -28,9 +28,19 @@
   }
 
   // Inject spicetify_page.js into open.spotify.com's main world (exposes real window.Spicetify + Spicetify.Platform).
-  var pg = document.createElement('script');
-  pg.src = browser.runtime.getURL('spicetify_page.js');
-  (document.head || document.documentElement).appendChild(pg);
+  function injectPageScript() {
+    var host = document.head || document.documentElement;
+    if (!host) { document.addEventListener('DOMContentLoaded', injectPageScript, { once: true }); return; }
+    if (initialDeviceName && document.documentElement) {
+      document.documentElement.dataset.rustifyDevice = initialDeviceName;
+    }
+    var url = browser.runtime.getURL('spicetify_page.js');
+    if (!url) return;
+    var pg = document.createElement('script');
+    pg.src = url;
+    host.appendChild(pg);
+  }
+  injectPageScript();
 
   var TXT = {
     es: {
@@ -138,7 +148,7 @@
     body.sb-r-search [data-testid="global-nav-bar"] > div:has([data-testid="search-input"]), body.sb-r-search [data-testid="global-nav-bar"] div:has(> form),
     body.sb-r-search [data-testid="global-nav-bar"] form, body.sb-r-search [data-testid="global-nav-bar"] form div:has(> [data-testid="search-input"]) {
       flex: 1 1 100% !important; width: 100% !important; max-width: none !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; inset-inline: auto !important; }
-    body.sb-r-search [data-testid="search-input"] ~ div:has([data-testid="browse-button"]) { display: none !important; }
+    body.sb-r-search [data-testid="search-input"] ~ div { display: none !important; }
     body.sb-r-search [data-testid="search-input"]::placeholder { color: var(--spice-subtext, #b3b3b3) !important; opacity: 1 !important; visibility: visible !important; }
     body.sb-r-search [data-testid="search-input"] { width: 100% !important; max-width: none !important; height: 46px !important; padding-inline: 44px 42px !important; border-radius: 8px !important; font-size: 15px !important; font-weight: 500 !important; opacity: 1 !important; background: var(--sb-raise) !important; border: 0 !important; box-shadow: none !important; color: var(--sb-text) !important; }
     [data-testid="global-nav-bar"] > div:last-child button:not([data-testid="login-button"]) { background: transparent !important; min-width: 40px; min-height: 40px; }
@@ -158,7 +168,7 @@
     /* Themes paint page sections; the artwork behind the header has to stay visible. */
     #main-view:has([data-testid="background-image"]) main > section { background: transparent !important; }
     #main-view [data-testid="background-image"] { background-position: center 25% !important; }
-    #main-view:has([data-testid="background-image"]) [data-testid="entity-header"] { background: linear-gradient(transparent 30%, #00000080 72%, color-mix(in srgb, var(--sb-page, var(--sb-bg)) 38%, var(--sb-bg))) !important; }
+    #main-view:has([data-testid="background-image"]) [data-testid="entity-header"] { background: linear-gradient(transparent 26%, rgba(0,0,0,.52) 70%, color-mix(in srgb, var(--sb-page, var(--sb-bg)) 38%, var(--sb-bg)) 100%) !important; }
     [data-testid="global-nav-bar"] a[href*="download"], [data-testid="global-nav-bar"] [data-testid="browse-button"], [data-testid="signup-button"], [data-testid="unauth-user-widget-link"] { display: none !important; }
     /* Eliminate Install App / Open in App / Web browser nag elements */
     a[href*="/download"], a[href*="spotify.com/download"],
@@ -179,20 +189,17 @@
     [data-testid="now-playing-bar"], [data-testid="signup-bar"] { min-height: 0 !important; max-width: 100% !important; overflow: hidden; box-sizing: border-box; position: relative; }
     #main-view { min-width: 0 !important; border-radius: 0 !important; }
     #main-view, #main-view * { --content-spacing: 16px !important; }
-    #main-view [data-testid="home-page"] > div:not(#sb-recent) { padding-inline: 0 !important; gap: 8px !important; }
+    #main-view [data-testid="home-page"] > div:not(#sb-recent) { padding-inline: 0 !important; gap: 4px !important; }
     #main-view [data-testid="home-page"] > div > section { padding-inline: 16px !important; box-sizing: border-box; width: 100% !important; max-width: 100% !important; }
-    #main-view [data-testid="home-page"] > div > section + section { margin-top: 4px !important; }
-    /* Home filter chips ("Todo / Música / Podcasts") & signed-in 2-column shortcut tiles */
+    #main-view [data-testid="home-page"] > div > section + section { margin-top: 0 !important; }
+    /* Home filter chips ("Todo / Música / Podcasts") */
     #main-view [data-testid="home-page"] [role="list"]:has([role="checkbox"], button) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; padding-inline: 16px !important; gap: 8px !important; }
-    #main-view [data-testid="home-page"] [data-testid*="shortcut" i] { min-width: 0 !important; }
-    #main-view [data-testid="home-page"] section:first-of-type [data-testid="grid-container"]:has([data-testid*="shortcut" i]),
-    #main-view [data-testid="home-page"] div:has(> [data-testid*="shortcut" i]) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
     #main-view [data-testid="rich-title-row-shelf-header"] h2, #main-view [data-testid="rich-title-row-shelf-header"] h2 *, #main-view [data-testid="grid-container"] h2 { font-size: 20px !important; line-height: 24px !important; font-weight: 800 !important; letter-spacing: -.015em; color: var(--sb-text) !important; }
     #main-view [data-testid="see-all-link"] span { font-size: 13px !important; font-weight: 600 !important; }
     #main-view [data-testid="component-shelf"] { min-height: 0 !important; --shelf-min-height: 0px !important; }
-    /* Shelves: align first card cleanly to the 16px gutter and scroll edge-to-edge like Spotify Mobile. */
-    #main-view [data-testid="carousel-scroller"] { margin-inline: -16px !important; scroll-padding-inline: 16px !important; scrollbar-width: none !important; }
-    #main-view [data-testid="carousel-scroller"] [role="grid"] { grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: clamp(144px, 41vw, 176px) !important; column-gap: 0 !important; padding-inline: 16px !important; height: auto !important; }
+    /* Shelves: Spotify's own carousel wrapper bleeds -24px on the left, so 40px grid padding puts card #1 at exact x=16px. */
+    #main-view [data-testid="carousel-scroller"] { scroll-padding-inline: 40px !important; scrollbar-width: none !important; }
+    #main-view [data-testid="carousel-scroller"] [role="grid"] { grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: clamp(144px, 40vw, 176px) !important; column-gap: 0 !important; padding-inline: 40px !important; height: auto !important; }
     #main-view [data-testid="carousel-scroller"] [role="row"] { width: 100% !important; min-width: 0 !important; }
     #main-view [data-testid="carousel-scroller"] [data-carousel-item] { width: 100% !important; min-width: 0 !important; padding-inline-end: 12px !important; box-sizing: border-box !important; }
     #main-view [data-testid="carousel-scroller"] [data-encore-id="card"] { --box-padding: 0px !important; padding: 4px 0 12px !important; width: 100% !important; box-sizing: border-box; }
@@ -201,12 +208,14 @@
     #main-view [data-encore-id="card"]:active { transform: scale(.965); }
     #main-view [data-encore-id="card"] [data-encore-id="cardTitle"], #main-view [data-encore-id="card"] [id^="card-title"] { font-size: 14px !important; line-height: 19px !important; font-weight: 600 !important; }
     #main-view [data-encore-id="card"] [data-encore-id="cardSubtitle"], #main-view [data-encore-id="card"] [id^="card-subtitle"], #main-view [data-encore-id="card"] [id^="card-subtitle"] * { font-size: 12px !important; line-height: 16px !important; }
-    /* Search: 2-column Browse categories + vertical mobile stacking for Top Result & Songs (no crushed desktop 2-col). */
-    #searchPage [role="list"]:has([role="checkbox"], a[href*="/search/"]) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; padding-inline: 16px !important; gap: 8px !important; }
+    /* Search: aligned filter chips, compact stacked Top Result + Songs, and exact 16px-aligned 2-col Browse categories. */
+    #searchPage [data-testid="carousel-scroller"] { margin-inline: 0 !important; padding-inline: 16px !important; scroll-padding-inline: 16px !important; box-sizing: border-box !important; }
+    #searchPage [role="list"]:has([role="checkbox"], a[href*="/search/"]) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; gap: 8px !important; }
     #searchPage section:has([data-testid="herocard-click-handler"]),
-    #searchPage [data-testid="grid-container"]:has([data-testid="herocard-click-handler"]) { display: flex !important; flex-direction: column !important; gap: 16px !important; grid-template-columns: minmax(0, 1fr) !important; }
+    #searchPage [data-testid="grid-container"]:has([data-testid="herocard-click-handler"]) { display: flex !important; flex-direction: column !important; gap: 14px !important; grid-template-columns: minmax(0, 1fr) !important; }
     #searchPage section:has([data-testid="herocard-click-handler"]) > * { grid-column: 1 / -1 !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; }
-    #searchPage [data-testid="browse-all-grid"], #searchPage section > [data-testid="grid-container"]:not(:has([data-testid="herocard-click-handler"])) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; padding: 0 16px !important; box-sizing: border-box !important; }
+    #searchPage [data-testid="herocard-click-handler"] { min-height: 0 !important; }
+    #searchPage [data-testid="browse-all-grid"], #searchPage section > [data-testid="grid-container"]:not(:has([data-testid="herocard-click-handler"])) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; margin-inline: 0 !important; padding: 0 !important; box-sizing: border-box !important; }
     #searchPage section > [data-testid="grid-container"] > [role="listitem"] { padding: 0 !important; min-width: 0 !important; }
     #searchPage section > [data-testid="grid-container"] a { transition: transform .16s var(--sb-ease); min-height: 92px; border-radius: 8px !important; }
     #searchPage section > [data-testid="grid-container"] a:active { transform: scale(.965); }
@@ -251,14 +260,15 @@
     body.sb-clean-list [data-testid="action-bar-row"]:not(:has([data-testid="action-bar-row-actions"] > button:not([data-testid]))) > div:has(> [data-testid="play-button"]) { margin-left: auto !important; }
     body.sb-clean-list [data-testid="action-bar-row-actions"] > button:not([data-testid]) { order: 9; margin-left: auto !important; }
 
-    /* Track rows: cover, title, menu. Clean ellipsis so long titles never push the menu off-screen. */
+    /* Track rows: cover, title, menu. Clean ellipsis + balanced highlight padding. */
     body.sb-clean-list [role="grid"] > [role="presentation"]:has(> [role="presentation"] > [role="row"] > [role="columnheader"]) { display: none !important; }
-    body.sb-clean-list [data-testid="tracklist-row"] { grid-template-columns: minmax(0, 1fr) auto !important; grid-gap: 8px !important; padding: 0 2px !important; border-radius: 8px !important; align-items: center !important; }
+    body.sb-clean-list [data-testid="tracklist-row"] { grid-template-columns: minmax(0, 1fr) auto !important; grid-gap: 8px !important; padding: 0 8px !important; margin-inline: -8px !important; border-radius: 8px !important; align-items: center !important; }
     body.sb-clean-list [data-testid="tracklist-row"] > [role="gridcell"] { min-width: 0 !important; }
     /* Lists without a number column (search results) carry the title in the first cell instead of the second. */
     body.sb-clean-list [data-testid="tracklist-row"] > [role="gridcell"]:not([aria-colindex="2"]):not(:last-child):not(:first-child:has(a[href*="/track/"], a[href*="/episode/"])) { display: none !important; }
     body.sb-clean-list [data-testid="tracklist-row"]:has(> :first-child :is(a[href*="/track/"], a[href*="/episode/"])) > [aria-colindex="2"]:not(:last-child) { display: none !important; }
-    body.sb-clean-list #searchPage [data-testid="tracklist-row"] > :first-child { padding-inline-start: 4px !important; }
+    body.sb-clean-list #searchPage [data-testid="tracklist-row"] { margin-inline: 0 !important; padding-inline: 0 !important; }
+    body.sb-clean-list #searchPage [data-testid="tracklist-row"] > :first-child { padding-inline-start: 0 !important; }
     body.sb-clean-list [data-testid="tracklist-row"] > :last-child > :not([data-testid="more-button"]):not([aria-checked="true"]) { display: none !important; }
     body.sb-clean-list [data-testid="tracklist-row"] [data-testid="more-button"] { opacity: 1 !important; width: 44px !important; height: 48px !important; justify-content: center; margin-right: -8px !important; }
     #main-view div:has(> [data-testid="track-list"]) + button, #main-view div:has(> [data-testid="track-list"]) + button > div { padding-inline: 0 !important; }
@@ -468,6 +478,8 @@
     #sb-np input[type=range]::-moz-range-progress { height: 4px; border-radius: 4px; background: #fff; }
     #sb-np input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: #fff; transition: transform .12s ease; }
     #sb-np input[type=range]:active::-moz-range-thumb { transform: scale(1.45); }
+    #sb-np input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: #ffffff38; }
+    #sb-np input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -4.5px; border: 0; border-radius: 50%; background: #fff; }
     #sb-np .sb-times { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: #ffffffbd; margin-top: -6px; }
     #sb-np .sb-ctl { display: flex; align-items: center; justify-content: space-between; margin: 8px -10px 0; }
     #sb-np .sb-ctl button { width: 52px; height: 52px; }

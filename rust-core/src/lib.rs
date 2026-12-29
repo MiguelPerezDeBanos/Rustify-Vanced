@@ -1,6 +1,7 @@
 pub mod css_compat;
 pub mod marketplace;
 pub mod models;
+pub mod sp_compat;
 pub mod spicetify;
 pub mod storage;
 pub mod updater;
@@ -148,6 +149,22 @@ pub extern "system" fn Java_com_rustify_app_bridge_RustCore_nativeMarketplaceBro
             Err(e) => ApiResponse::err(e),
         },
         (Err(e), _) | (_, Err(e)) => ApiResponse::err(e),
+    };
+    to_jstring(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_rustify_app_bridge_RustCore_nativeTranslateSpUri(
+    mut env: JNIEnv,
+    _class: JClass,
+    sp_uri: JString,
+) -> jstring {
+    let out = match read_jstring(&mut env, sp_uri) {
+        Ok(u) => match sp_compat::translate_sp_uri(&u) {
+            Some(route) => ApiResponse::ok(route),
+            None => ApiResponse::err("Ruta sp:// no compatible en cliente web"),
+        },
+        Err(e) => ApiResponse::err(e),
     };
     to_jstring(&mut env, out)
 }
