@@ -368,7 +368,11 @@ enum MusicServices {
         guard let url = URL(string: "https://api.github.com/repos/\(clean)/releases/latest") else {
             throw NSError(domain: "Updater", code: 1, userInfo: [NSLocalizedDescriptionKey: "Repositorio inválido"])
         }
-        let (data, _) = try await session.data(from: url)
+        let (data, resp) = try await session.data(from: url)
+        if let http = resp as? HTTPURLResponse,
+           http.statusCode == 403 || http.statusCode == 429 || (500...599).contains(http.statusCode) {
+            return try await checkGitHubReleaseWebFallback(repo: clean, currentVersion: currentVersion)
+        }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw NSError(domain: "Updater", code: 2, userInfo: [NSLocalizedDescriptionKey: "Respuesta inválida de GitHub"])
         }
@@ -384,6 +388,50 @@ enum MusicServices {
             ipaDownloadURL: dl,
             htmlURL: html,
             isNewer: compareSemver(tag, isGreaterThan: currentVersion)
+        )
+    }
+
+    private static func checkGitHubReleaseWebFallback(repo: String, currentVersion: String) async throws -> ReleaseInfo {
+        guard let latestURL = URL(string: "https://github.com/\(repo)/releases/latest") else {
+            throw NSError(domain: "Updater", code: 1, userInfo: [NSLocalizedDescriptionKey: "Repositorio inválido"])
+        }
+        var req = URLRequest(url: latestURL)
+        req.httpMethod = "HEAD"
+        let (_, resp) = try await session.data(for: req)
+        let finalStr = resp.url?.absoluteString ?? ""
+        guard let range = finalStr.range(of: "/releases/tag/") else {
+            throw NSError(domain: "Updater", code: 404, userInfo: [NSLocalizedDescriptionKey: "No se encontraron releases publicadas en \(repo)"])
+        }
+        let rawTag = String(finalStr[range.upperBound...])
+            .split(whereSeparator: { $0 == "?" || $0 == "#" || $0 == "/" })
+            .first.map(String.init) ?? ""
+        let latestVersion = rawTag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+        let htmlURL = "https://github.com/\(repo)/releases/tag/\(rawTag)"
+        var ipaDownloadURL = htmlURL
+
+        if let assetsURL = URL(string: "https://github.com/\(repo)/releases/expanded_assets/\(rawTag)"),
+           let (assetsData, _) = try? await session.data(from: assetsURL),
+           let html = String(data: assetsData, encoding: .utf8) {
+            let marker = "/releases/download/\(rawTag)/"
+            var searchStart = html.startIndex
+            while let r = html.range(of: marker, range: searchStart..<html.endIndex) {
+                let tail = html[r.upperBound...]
+                let end = tail.firstIndex(where: { $0 == "\"" || $0 == "'" || $0 == "?" || $0 == "#" || $0 == "<" }) ?? tail.endIndex
+                let file = String(tail[..<end])
+                if file.lowercased().hasSuffix(".ipa") && !file.contains("/") && !file.contains("..") {
+                    ipaDownloadURL = "https://github.com/\(repo)/releases/download/\(rawTag)/\(file)"
+                    break
+                }
+                searchStart = end
+            }
+        }
+
+        return ReleaseInfo(
+            latestVersion: latestVersion,
+            releaseNotes: "",
+            ipaDownloadURL: ipaDownloadURL,
+            htmlURL: htmlURL,
+            isNewer: compareSemver(latestVersion, isGreaterThan: currentVersion)
         )
     }
 
