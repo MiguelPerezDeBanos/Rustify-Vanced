@@ -1,44 +1,8 @@
-<div align="center">
-
-<img src="ios/RustifyVanced/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="96" alt="Icono de Rustify Vanced">
-
 # Rustify Vanced
 
-Spotify Web adaptado a móvil, con temas y plugins de Spicetify.
+Cliente experimental para Android que adapta la web de Spotify a pantallas táctiles y admite temas y plugins de Spicetify. Incluye una versión para iPhone en pruebas. Es un proyecto personal y sin ánimo de lucro.
 
-[![Última versión](https://img.shields.io/github/v/release/MiguelPerezDeBanos/Rustify-Vanced?label=versi%C3%B3n&color=CBA6F7)](https://github.com/MiguelPerezDeBanos/Rustify-Vanced/releases/latest)
-[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-CBA6F7)](LICENSE)
-![Android 8+](https://img.shields.io/badge/Android-8%2B-CBA6F7)
-![iOS 16+](https://img.shields.io/badge/iOS-16%2B%20(experimental)-CBA6F7)
-
-[**Descargar para Android**](https://github.com/MiguelPerezDeBanos/Rustify-Vanced/releases/latest) &nbsp;|&nbsp; [iPhone](#iphone) &nbsp;|&nbsp; [Aviso legal](#aviso-legal) &nbsp;|&nbsp; [Privacidad](#privacidad)
-
-</div>
-
-> [!IMPORTANT]
-> Proyecto independiente, sin relación con Spotify AB, Google, YouTube, Apple ni Mozilla. No bloquea anuncios, no elude DRM, no descarga música y no desbloquea funciones de pago.
-
-## Capturas
-
-<table>
-<tr>
-<td align="center"><img src="docs/screenshots/home.webp" width="230" alt="Pantalla de inicio"><br>Inicio</td>
-<td align="center"><img src="docs/screenshots/search.webp" width="230" alt="Resultados de búsqueda"><br>Buscar</td>
-<td align="center"><img src="docs/screenshots/player.webp" width="230" alt="Reproductor a pantalla completa"><br>Reproductor</td>
-</tr>
-<tr>
-<td align="center"><img src="docs/screenshots/album.webp" width="230" alt="Página de un álbum"><br>Álbum</td>
-<td align="center"><img src="docs/screenshots/playlist.webp" width="230" alt="Página de una lista"><br>Lista</td>
-<td align="center"><img src="docs/screenshots/player-menu.webp" width="230" alt="Menú del reproductor"><br>Menú del reproductor</td>
-</tr>
-<tr>
-<td align="center"><img src="docs/screenshots/store.webp" width="230" alt="Tienda de plugins y temas"><br>Tienda</td>
-<td align="center"><img src="docs/screenshots/plugins.webp" width="230" alt="Plugins instalados"><br>Plugins</td>
-<td align="center"><img src="docs/screenshots/themes.webp" width="230" alt="Selector de temas"><br>Temas</td>
-</tr>
-</table>
-
-Capturas de Android tomadas en un emulador, con la reproducción simulada. Las portadas y fotografías pertenecen a sus titulares y solo ilustran la interfaz.
+No tiene relación con Spotify AB, Google, YouTube, Apple ni Mozilla. No bloquea anuncios, no elude DRM, no descarga música y no desbloquea funciones de pago.
 
 ## Qué hace
 
@@ -70,6 +34,10 @@ Cada versión incluye `SHA256SUMS.txt` para comprobar la descarga.
 
 La versión de iOS es **experimental**. Si la última versión incluye un archivo `.ipa`, fírmalo e instálalo con tu propio Apple ID mediante [AltStore](https://altstore.io/), [SideStore](https://sidestore.io/) o [Sideloadly](https://sideloadly.io/). Con una cuenta gratuita de Apple hay que renovar la firma cada 7 días. Si no lo incluye, puedes [compilarla](#ios-macos).
 
+## Capturas
+
+<img src="docs/screenshots/plugins.webp" width="180" alt="Plugins instalados"> <img src="docs/screenshots/themes.webp" width="180" alt="Selector de temas">
+
 ## Aviso legal
 
 - **Sin afiliación.** Spotify es una marca de Spotify AB; YouTube, de Google LLC. Los nombres se usan solo para describir compatibilidad. La app no es un producto oficial ni está aprobada por ellos.
@@ -94,8 +62,7 @@ El proyecto no tiene servidores propios, ni analítica, ni publicidad propia. Tu
 
 Todos ven tu dirección IP, como cualquier web.
 
-> [!WARNING]
-> Los plugins son código de terceros que se ejecuta dentro de tu sesión de Spotify. Instala solo los que te merezcan confianza. Pueden conectarse a otros servicios.
+Los plugins son código de terceros que se ejecuta dentro de tu sesión de Spotify. Instala solo los que te merezcan confianza. Pueden conectarse a otros servicios.
 
 ## Compilar
 

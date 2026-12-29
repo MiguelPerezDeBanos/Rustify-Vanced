@@ -87,7 +87,7 @@
     #sb-lib-btn, [data-testid="home-button"], [data-testid="friend-activity-button"] { display: none !important; }
     #sb-nav { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--sb-nav) + var(--sb-safe-b)); z-index: 40; display: flex; padding: 2px 4px var(--sb-safe-b); box-sizing: border-box;
       background: var(--sb-bg); border-top: 1px solid rgba(var(--spice-rgb-text, 255,255,255), .06); user-select: none; -webkit-user-select: none; }
-    #sb-nav::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(var(--sb-bar, 0px) + 22px); background: linear-gradient(transparent, var(--sb-bg)); pointer-events: none; }
+    #sb-nav::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(var(--sb-bar, 0px) + 22px); background: linear-gradient(transparent, var(--sb-bg) 46%); pointer-events: none; }
     #sb-nav button { flex: 1; min-width: 0; background: none; border: 0; color: var(--sb-dim); display: flex; flex-direction: column; font-family: inherit; font-size: 12px; line-height: 15px; font-weight: 500;
       align-items: center; justify-content: center; gap: 3px; padding: 0 2px; cursor: pointer; transition: color .18s ease; }
     #sb-nav i { display: flex; align-items: center; justify-content: center; width: 52px; height: 30px; border-radius: 15px; transition: background-color .18s ease, transform .18s var(--sb-ease); }
@@ -99,7 +99,7 @@
     body.sb-compact-nav #sb-nav button span { display: none; }
     body.sb-typing { --sb-nav: 0px; }
     body.sb-typing #sb-nav { display: none; }
-    button, a, [role="button"], [role="gridcell"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    button, a, input, label, [role="button"], [role="gridcell"], [role="row"], [role="listitem"], [role="option"], [role^="menuitem"], [role="checkbox"], [role="switch"], [role="tab"], [data-encore-id="card"], [data-encore-id="listRow"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     :is(button, a, input, [role="button"]):focus-visible { outline: 2px solid var(--spice-accent, #1db954) !important; outline-offset: 2px; }
     html, body, ${GRID} { min-width: 0 !important; max-width: 100vw !important; overflow-x: clip !important; }
     ${GRID} {
@@ -165,10 +165,17 @@
     #main-view [data-testid="topbar-content-wrapper"] { padding-left: 56px !important; padding-right: 16px !important; min-width: 0 !important; }
     #main-view [data-testid="topbar-content"] { position: static !important; inset: auto !important; height: auto !important; padding: 0 !important; border: 0 !important; background: none !important; backdrop-filter: none !important; min-width: 0 !important; overflow: hidden !important; transition: opacity .18s ease; }
     #main-view [data-testid="topbar-content"] [data-testid="play-button"] { display: none !important; }
-    body:not(.sb-scrolled) #main-view [data-testid="topbar"] > div[style*="--background-base"] { opacity: 0 !important; }
+    /* The bar only paints once the header is gone, whatever colour Spotify or a theme gives it, and never takes a tap meant for the page. */
+    html body #main-view [data-testid="topbar"]:not(#sb-none) { background: none !important; backdrop-filter: none !important; box-shadow: none !important; border: 0 !important; pointer-events: none !important; }
+    html body #main-view [data-testid="topbar"]:not(#sb-none) > div:not(.contentSpacing) { border-radius: 0 !important; pointer-events: none !important; background: var(--sb-page, var(--background-base, var(--sb-bg))) !important; }
+    html body.sb-scrolled #main-view [data-testid="topbar-content"] :is(a, button) { pointer-events: auto; }
+    html body:not(.sb-scrolled) #main-view [data-testid="topbar"]:not(#sb-none) > div:not(.contentSpacing) { opacity: 0 !important; }
+    html body.sb-scrolled #main-view [data-testid="topbar"]:not(#sb-none) > div:not(.contentSpacing) { opacity: 1 !important; }
     body:not(.sb-scrolled) #main-view [data-testid="topbar-content"] { opacity: 0 !important; pointer-events: none !important; }
+    html body:not(.sb-scrolled) #main-view [data-testid="topbar"]:not(#sb-none) * { pointer-events: none !important; }
     /* Themes paint page sections; the artwork behind the header has to stay visible. */
     #main-view:has([data-testid="background-image"]) main > section { background: transparent !important; }
+    html body #main-view [data-testid="artist-page"] > div > div:not([data-testid]):has(> .contentSpacing) { background: var(--sb-bg) !important; }
     #main-view [data-testid="background-image"] { background-position: center 25% !important; }
     #main-view:has([data-testid="background-image"]) [data-testid="entity-header"] { background: linear-gradient(transparent 26%, rgba(0,0,0,.52) 70%, color-mix(in srgb, var(--sb-page, var(--sb-bg)) 38%, var(--sb-bg)) 100%) !important; }
     [data-testid="global-nav-bar"] a[href*="download"], [data-testid="global-nav-bar"] [data-testid="browse-button"], [data-testid="signup-button"], [data-testid="unauth-user-widget-link"] { display: none !important; }
@@ -192,7 +199,7 @@
     /* Desktop themes frame each panel and list; on a phone those panels are the whole screen. */
     #main-view, #main-view + div, #Desktop_LeftSidebar_Id, #main-view [data-testid="track-list"], [data-testid="global-nav-bar"], [data-testid="now-playing-bar"], [data-testid="now-playing-bar"] > div { border: 0 !important; }
     #main-view [data-testid="track-list"] { border-radius: 0 !important; background: none !important; box-shadow: none !important; }
-    #main-view { min-width: 0 !important; border-radius: 0 !important; }
+    #main-view { min-width: 0 !important; border-radius: 0 !important; background: var(--sb-bg) !important; }
     #main-view, #main-view * { --content-spacing: 16px !important; }
     #main-view [data-testid="home-page"] > div:not(#sb-recent) { padding-inline: 0 !important; gap: 4px !important; }
     #main-view [data-testid="home-page"] > div > section { padding-inline: 16px !important; box-sizing: border-box; width: 100% !important; max-width: 100% !important; }
@@ -208,6 +215,11 @@
     /* Small controls keep their look and get a 44px touch area. */
     [data-encore-id="chip"], [data-testid="see-all-link"], #main-view [data-testid="action-bar-row"] button:not([data-testid="play-button"]) { position: relative; }
     [data-encore-id="chip"]::after, #main-view [data-testid="action-bar-row"] button:not([data-testid="play-button"])::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+    #main-view button[aria-label*="episod" i] { position: relative; }
+    #main-view button[aria-label*="episod" i]::after, #searchPage [data-testid="play-button"]::after { content: ""; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+    /* Spotify draws its "active" dot in the same ::after, so the touch area must stay clear and the dot is painted inside it. */
+    html body #main-view [data-testid="action-bar-row"] button:not([data-testid="play-button"]):not(#sb-none)::after { width: max(100%, 44px) !important; height: max(100%, 44px) !important; inset: 50% auto auto 50% !important; transform: translate(-50%, -50%) !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+    html body #main-view [data-testid="action-bar-row"] button:is([aria-checked="true"], [aria-checked="mixed"], [aria-pressed="true"]):not([data-testid="play-button"]):not(#sb-none)::after { background: radial-gradient(circle at 50% calc(100% - 4px), var(--spice-accent, #1db954) 2px, transparent 2.6px) !important; }
     #main-view [data-testid="see-all-link"] span { font-size: 13px !important; font-weight: 600 !important; }
     #main-view [data-testid="component-shelf"] { min-height: 0 !important; --shelf-min-height: 0px !important; }
     /* Shelves: Spotify's own carousel wrapper bleeds -24px on the left, so 40px grid padding puts card #1 at exact x=16px. */
@@ -220,6 +232,12 @@
     #main-view [data-testid="carousel-scroller"]:has([data-encore-id="chip"]) [data-carousel-item] { width: auto !important; padding: 0 !important; }
     #main-view div:has(> * > [data-testid="carousel-scroller"] [data-encore-id="chip"]), #main-view div:has(> [data-testid="carousel-scroller"] [data-encore-id="chip"]) { padding-inline: 0 !important; margin-inline: 0 !important; }
     #main-view [data-encore-id="chip"], #main-view [data-encore-id="chip"] > span { width: auto !important; max-width: none !important; white-space: nowrap; }
+    /* Home filters: one opaque strip as tall as its chips. Spotify tints it with the last cover, which left a coloured band. */
+    html body #main-view [data-sb-chips]:not(#sb-none) { position: sticky !important; top: 0 !important; z-index: 3 !important; height: 52px !important; min-height: 52px !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; background: var(--sb-bg) !important; box-sizing: border-box; }
+    html body #main-view [data-sb-chips]:not(#sb-none) > [data-sb-chipbg] { display: none !important; }
+    html body #main-view [data-sb-chips]:not(#sb-none) > :not([data-sb-chipbg]) { position: static !important; height: 52px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center !important; overflow: visible !important; }
+    html body #main-view [data-sb-chips]:not(#sb-none) > :not([data-sb-chipbg]) > * { flex: 1 1 100% !important; min-width: 0 !important; max-width: 100% !important; }
+    html body #main-view [data-sb-chips]:not(#sb-none) [data-testid="carousel-scroller"] { height: 52px !important; display: flex !important; align-items: center !important; overflow: auto hidden !important; }
     body.sb-r-home #main-view div[style*="--background-base"]:empty { background: var(--sb-bg) !important; }
     body.sb-r-home #main-view div[style*="--background-base"]:empty::after { display: none !important; }
     #main-view [data-testid="carousel-scroller"] [role="row"] { width: 100% !important; min-width: 0 !important; }
@@ -409,7 +427,16 @@
     [data-sb-t="1"] { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; }
     dialog[open] button:not([role="switch"]), [role="dialog"][aria-modal="true"]:not(#onetrust-consent-sdk *) button:not([role="switch"]) { min-height: 44px; }
     dialog[open] button:has(> svg:only-child), #Desktop_PanelContainer_Id button:has(> svg:only-child) { min-width: 44px !important; min-height: 44px !important; }
-    [data-tippy-root]:not(:has(> #context-menu)) { max-width: calc(100vw - 16px) !important; }
+    [data-tippy-root]:not(:has(> #context-menu)):not(#context-menu *) { max-width: calc(100vw - 16px) !important; }
+    /* Keyboard letters beside each option ("P", "L", "Q") mean nothing without a keyboard. */
+    #context-menu [role^="menuitem"] :is(kbd, div[aria-hidden="true"]:has(> [data-encore-id="type"], > [data-encore-id="text"])) { display: none !important; }
+    html body #context-menu [role^="menuitem"]:not(:active):not([aria-expanded="true"]):not(#sb-none) { background-color: transparent !important; }
+    /* Spotify's notices: a readable strip above the player instead of a box cut off at the right edge. */
+    html body .notistack-SnackbarContainer:not(#sb-none) { position: fixed !important; inset: auto 12px calc(var(--sb-nav) + var(--sb-safe-b) + var(--sb-bar, 0px) + 8px) 12px !important; width: auto !important; max-width: none !important; min-width: 0 !important; margin: 0 !important; transform: none !important; align-items: stretch !important; }
+    html body:not(.sb-has-track) .notistack-SnackbarContainer:not(#sb-none) { bottom: calc(var(--sb-nav) + var(--sb-safe-b) + 84px) !important; }
+    html body .notistack-SnackbarContainer:not(#sb-none) :is(.notistack-CollapseWrapper, .notistack-Snackbar, .notistack-Snackbar > div) { width: 100% !important; max-width: none !important; min-width: 0 !important; box-sizing: border-box; }
+    html body .notistack-SnackbarContainer:not(#sb-none) [data-encore-id="box"], html body .notistack-SnackbarContainer:not(#sb-none) .notistack-Snackbar > div > div { width: 100% !important; max-width: none !important; box-sizing: border-box; border-radius: 10px !important; background: var(--sb-text) !important; color: var(--sb-bg) !important; }
+    html body .notistack-SnackbarContainer:not(#sb-none) :is(span, p, a, button) { color: var(--sb-bg) !important; font-size: 14px !important; line-height: 19px !important; text-align: start !important; }
 
     /* Spotify's context menus become bottom sheets */
     [data-tippy-root]:has(> #context-menu) { position: fixed !important; inset: auto 0 0 0 !important; transform: none !important; width: 100% !important; max-width: none !important; z-index: 120 !important; border: 0 !important; border-radius: 0 !important; background: none !important; }
@@ -426,9 +453,9 @@
     #context-menu [role="menuitem"], #context-menu [role="menuitemcheckbox"] { min-height: 50px !important; padding-inline: 12px !important; border-radius: 8px; }
     #context-menu [role="menuitem"] span { font-size: 15.5px !important; line-height: 20px !important; }
     /* Submenus slide over the first sheet instead of opening sideways off the screen. */
-    #context-menu [data-tippy-root] { position: fixed !important; inset: auto 0 0 0 !important; transform: none !important; width: 100% !important; animation: sb-up .24s var(--sb-ease); }
+    #context-menu [data-tippy-root] { position: fixed !important; inset: auto 0 0 0 !important; transform: none !important; width: 100% !important; max-width: none !important; animation: sb-up .24s var(--sb-ease); }
     #context-menu [role="menu"] [role="menu"] { width: 100% !important; max-width: none !important; min-height: min(300px, 50dvh); max-height: 74dvh !important; overflow: hidden auto !important; box-sizing: border-box; margin: 0 !important; border: 0 !important;
-      border-radius: 18px 18px 0 0 !important; padding: 18px 8px calc(16px + var(--sb-safe-b)) !important; background: var(--spice-card, #282828) !important; box-shadow: 0 -8px 30px #0008 !important; }
+      border-radius: 18px 18px 0 0 !important; padding: 18px 8px calc(16px + var(--sb-safe-b)) !important; background: var(--sb-raise) !important; box-shadow: 0 -8px 30px #0008 !important; }
     #context-menu li:has(> a[href^="spotify:"]), #context-menu > [role="menu"] > li:last-child:has(path[d^="M8.319.006A8"]) { display: none !important; }
     @keyframes sb-up { from { transform: translateY(100%); } }
     @keyframes sb-fade { from { opacity: 0; } }
@@ -545,7 +572,7 @@
     body.sb-nolyr #sb-nolyr { display: flex; }
     body.sb-lyrics ${GRID} > div:has([data-testid="lyrics-line"]) div:has([data-testid="lyrics-line"]) + div:not(:has([data-testid="lyrics-line"])) { height: 4vh !important; min-height: 0 !important; }
     [role="dialog"]:not(#onetrust-consent-sdk *) { max-width: calc(100vw - 16px) !important; min-width: 0 !important; box-sizing: border-box; }
-    [role="dialog"]:not(#onetrust-consent-sdk *):not(#Desktop_LeftSidebar_Id *) > :is(div, form) { width: 100% !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box; }
+    [role="dialog"]:not(#onetrust-consent-sdk *):not(#Desktop_LeftSidebar_Id *):not(.sp-pop *) > :is(div, form) { width: 100% !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box; }
     dialog[open] { inset: auto 0 0 0 !important; width: 100% !important; max-width: 100% !important; max-height: 86dvh !important; margin: 0 !important; padding-bottom: var(--sb-safe-b) !important; border: 0 !important; border-radius: 18px 18px 0 0 !important; box-sizing: border-box; animation: sb-up .26s var(--sb-ease); }
     dialog[open] > div { width: 100% !important; min-width: 0 !important; max-width: 100% !important; margin: 0 !important; box-sizing: border-box; }
     #onetrust-banner-sdk { width: 100% !important; max-width: 100% !important; left: 0 !important; right: 0 !important; max-height: 70dvh !important; overflow: auto !important; background: var(--spice-card, #282828) !important; border: 0 !important; border-radius: 18px 18px 0 0 !important; }
@@ -1362,6 +1389,7 @@
     }
     if (m.route) { syncRoute(); schedClean(); beatSoon(); }
     if (m.tint) setVar('--sb-tint', m.tint);
+    if (m.photo) { tops[m.photo.u] = m.photo.c; reportFrame(); }
     if (m.lyrics) SL.map[m.lyrics.id] = m.lyrics;
     if (typeof m.pluginOverlay === 'boolean') { pluginOverlay = m.pluginOverlay; report(); }
     if (typeof m.pluginActions === 'number') { pluginActions = m.pluginActions; schedSync(); }
@@ -1563,19 +1591,31 @@
     if (m) return '#' + [m[1], m[2], m[3]].map(function (n) { return ('0' + (+n).toString(16)).slice(-2); }).join('');
     m = /#[0-9a-f]{6}/i.exec(c || ''); return m ? m[0].toLowerCase() : '';
   }
+  // Artist and playlist headers are full-width photos: the status bar continues the photo's top edge, not Spotify's own tint.
+  var tops = {};
+  function photoTop() {
+    var el = q1('#main-view [data-testid="background-image"]');
+    var u = el && (/url\("?(https:[^")]+)/.exec(el.style.backgroundImage || getComputedStyle(el).backgroundImage) || [])[1];
+    if (!u) return '';
+    if (tops[u] === undefined) {
+      // Gecko refuses the picture to a content script, so the page script reads it and answers.
+      tops[u] = ''; cmd('photoTop');
+    }
+    return tops[u];
+  }
   function reportFrame() {
     var cl = document.body.classList, bs = document.body.style, page = '', top = '';
     if (cl.contains('sb-r-sub')) {
       var el = q1('#main-view [data-testid="entity-header"] > div[style*="--background-base"]') || q1('#main-view [data-testid="topbar"] > div[style*="--background-base"]');
       if (el) page = hex(el.style.getPropertyValue('--background-base-min-contrast') || el.style.getPropertyValue('--background-base'));
-      var bar = q1('#main-view [data-testid="topbar"] > div[style*="--background-base"]');
-      top = cl.contains('sb-scrolled') && bar ? hex(getComputedStyle(bar).backgroundColor) : page;
+      page = photoTop() || page;
+      top = page;
     }
     setVar('--sb-page', page);
     if (cl.contains('sb-np-open')) top = hex(bs.getPropertyValue('--sb-tint')); else if (cl.contains('sb-lib') || cl.contains('sb-panel') || cl.contains('sb-lyrics')) top = '';
     var feed = watchFeed();
     if (feed) top = hex(getComputedStyle(feed).backgroundColor) || '#000000';
-    if (q1('.sb-sheet.open') || q1('#context-menu') || spotifyDialog()) {
+    if (pluginOverlay || q1('.sb-sheet.open') || q1('#context-menu') || spotifyDialog()) {
       // Dim the status bar with the rest of the screen while a sheet is up.
       var full = top || hex(getComputedStyle(document.body).getPropertyValue('--spice-main')) || '#121212';
       top = '#' + [1, 3, 5].map(function (i) { return ('0' + Math.round(parseInt(full.substr(i, 2), 16) * 0.35).toString(16)).slice(-2); }).join('');
@@ -1646,10 +1686,15 @@
   document.addEventListener('click', function (e) {
     if (!e.isTrusted || !e.target.closest || !document.body.classList.contains('sb-clean-list')) return;
     var row = e.target.closest('[data-testid="tracklist-row"]');
-    if (!row || e.target.closest('button') || e.target.closest('[role="gridcell"]:last-child')) return;
+    if (!row || e.target.closest('button')) return;
     e.preventDefault(); e.stopPropagation(); haptic();
+    // Just missing the three dots still opens the menu.
+    var more = e.target.closest('[role="gridcell"]:last-child') && row.querySelector('[data-testid="more-button"]');
+    if (more) { more.click(); return; }
     var play = row.querySelector('[role="gridcell"][aria-colindex="1"] button');
-    if (play) play.click();
+    // Tapping the song that is already playing opens the player; it must not cut the music.
+    if (play && /^(pausar|pausa|pause)/i.test(play.getAttribute('aria-label') || '') && hasNpUi()) openNp();
+    else if (play) play.click();
     else row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
   }, true);
 
@@ -1796,6 +1841,17 @@
       return list.filter(function (x, i) { return !list.slice(i + 1).some(function (y) { return y.t === x.t && y.i === x.i; }); });
     } catch (e) { return []; }
   }
+  // The filter strip has no stable name, so it is found by what it does: the sticky box around the first chips.
+  function markChips(home) {
+    var chip = q1('[data-encore-id="chip"], [role="list"] [role="checkbox"]', home), n = chip;
+    if (!chip || chip.closest('section[data-testid="component-shelf"]')) return false;
+    if (chip.closest('[data-sb-chips]')) return true;
+    while (n && n !== home && getComputedStyle(n).position !== 'sticky') n = n.parentElement;
+    if (!n || n === home || q1('[data-testid="component-shelf"]', n)) return true;
+    [].forEach.call(n.children, function (c) { if (!c.contains(chip)) c.dataset.sbChipbg = ''; });
+    n.dataset.sbChips = '';
+    return true;
+  }
   var seenPath = '';
   function syncRecents() {
     var p = location.pathname.replace(/^\/intl-[a-z-]+/, ''), cl = document.body.classList;
@@ -1814,8 +1870,9 @@
     seenPath = '';
     var home = q1('#main-view [data-testid="home-page"]'), box = q1('#sb-recent');
     if (!home) return;
+    var filters = markChips(home);
     // Signed-in accounts already get Spotify's own shortcut grid.
-    if (q1('[data-testid*="shortcut" i], [class*="shortcut" i]', home)) { if (box) box.remove(); return; }
+    if (filters || q1('[data-testid*="shortcut" i], [class*="shortcut" i]', home)) { if (box) box.remove(); return; }
     var list = recents(), show = list.slice(0, Math.min(6, list.length - list.length % 2)), key = show.map(function (x) { return x.p; }).join();
     if (!show.length || (box && box.isConnected && box.dataset.k === key)) return;
     if (!box) {

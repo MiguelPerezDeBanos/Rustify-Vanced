@@ -418,11 +418,13 @@
       border-radius: 22px 22px 0 0; padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--spice-card, #202020); color: var(--spice-text, #fff);
       animation: sp-up .24s cubic-bezier(.2,.8,.2,1); }
     @keyframes sp-up { from { transform: translateY(100%); } }
-    .sp-pop .sp-grab { width: 36px !important; height: 4px; border-radius: 4px; margin: 0 auto 12px; background: rgba(var(--spice-rgb-text, 255,255,255), .3); }
+    /* Themes restyle every dialog as a floating desktop window; here it is always a sheet on the bottom edge. */
+    html body .sp-pop:not(#sb-none) > div { width: 100% !important; margin: 0 auto !important; border: 0 !important; border-radius: 22px 22px 0 0 !important; box-shadow: none !important; }
+    html body .sp-pop:not(#sb-none) .sp-grab { width: 36px !important; min-width: 0 !important; max-width: 36px !important; height: 4px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 4px !important; margin: 0 auto 12px !important; background: rgba(var(--spice-rgb-text, 255,255,255), .3); }
     .sp-pop header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .sp-pop h3 { margin: 0; font-size: 18px; font-weight: 800; }
     .sp-pop h4 { margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: var(--spice-subtext, #b3b3b3); }
-    .sp-pop header button { width: 44px; height: 44px; margin-right: -10px; background: none; border: 0; color: inherit; font-size: 26px; }
+    .sp-pop header button { width: 48px; height: 48px; margin-right: -12px; background: none; border: 0; color: inherit; font-size: 26px; }
     .sp-pop p { color: var(--spice-subtext, #b3b3b3); font-size: 14px; line-height: 1.45; }
     .sp-row { display: flex; width: 100%; min-height: 50px; align-items: center; gap: 14px; background: none; border: 0; padding: 6px 2px; color: inherit; font: 600 15px/1.25 inherit; text-align: start; }
     .sp-row:active { opacity: .6; }
@@ -562,8 +564,8 @@
       if (!sections && pluginStatuses.size) {
         body.append(el('h4', { textContent: 'Estado de plugins externos' }));
         pluginStatuses.forEach(st => {
-          const badge = st.status === 'ok' ? '✓ Activo' : st.status === 'desktop-only' ? '⚠ Solo escritorio' : '✕ Error';
-          const color = st.status === 'ok' ? 'var(--spice-accent,#1db954)' : st.status === 'desktop-only' ? '#FACC15' : '#FF7B7B';
+          const badge = st.status === 'ok' ? '✓ Activo' : st.status === 'limited' ? '✓ Activo, con límites' : st.status === 'missing' ? 'Sin respuesta' : '✕ No arrancó';
+          const color = st.status === 'ok' || st.status === 'limited' ? 'var(--spice-accent,#1db954)' : st.status === 'missing' ? '#FACC15' : '#FF7B7B';
           const p = el('p', { style: 'margin:6px 0;font-size:13px' }, [
             el('strong', { textContent: st.name + ' ' }),
             el('span', { textContent: '· ' + badge, style: 'color:' + color + ';font-weight:700' }),
@@ -905,7 +907,7 @@
       const shortUrl = String(url || '').slice(0, 80);
       pluginStatuses.set('__desktop_api:' + shortUrl, {
         name: 'API de escritorio',
-        status: 'desktop-only',
+        status: 'missing',
         detail: 'Un plugin solicitó ' + shortUrl + ' (solo existe en Spotify PC)'
       });
       throw new Error('Solo existe en el cliente de escritorio: ' + url);
@@ -1124,7 +1126,7 @@
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.6.0-gecko'
+      extensions: [], custom_apps: [], version: '3.6.1-gecko'
     },
     fetch: (url, opts) => origFetch(url, opts),
     ReactRouter: {
@@ -1310,8 +1312,8 @@
     if (id) {
       pluginStatuses.set(id, {
         name,
-        status: isDesktopOnly ? 'desktop-only' : 'error',
-        detail: isDesktopOnly ? 'Requiere API exclusiva de Spotify Escritorio' : msg.slice(0, 120)
+        status: 'error',
+        detail: isDesktopOnly ? 'Necesita al arrancar una función que solo existe en Spotify para PC' : msg.slice(0, 120)
       });
     }
     warn(name, err);
@@ -1352,7 +1354,7 @@
       const go = () => {
         runCode(ext.name, ext.code, ext.id, true);
         const now = pluginStatuses.get(ext.id);
-        if (now && now.status === 'ok' && USES_CLOSED.test(ext.code)) pluginStatuses.set(ext.id, { name: ext.name, status: 'desktop-only', detail: 'Usa funciones de anuncios o suscripción que Rustify no ofrece' });
+        if (now && now.status === 'ok' && USES_CLOSED.test(ext.code)) pluginStatuses.set(ext.id, { name: ext.name, status: 'limited', detail: 'Se ejecuta como los demás. Las llamadas a anuncios o suscripción no tienen respuesta en Rustify.' });
       };
       startDesktopDom();
       if (/GraphQL/.test(ext.code)) Promise.race([loadGraphQL(), new Promise(ok => setTimeout(ok, 6000))]).then(go);
@@ -1439,6 +1441,19 @@
   const COMMANDS = {
     togglePlay: Player.togglePlay, next: Player.next, prev: Player.back, toggleShuffle: Player.toggleShuffle, toggleRepeat: Player.toggleRepeat,
     toggleHeart: Player.toggleHeart, abCycle: () => Spicetify.ABLoop && Spicetify.ABLoop.cycle(), plugins: () => Snack.open(), sync: publish,
+    photoTop: () => {
+      const el = document.querySelector('#main-view [data-testid="background-image"]');
+      const u = el && (/url\("?(https:[^")]+)/.exec(el.style.backgroundImage || getComputedStyle(el).backgroundImage) || [])[1];
+      if (!u) return;
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => attempt(() => {
+        const c = document.createElement('canvas'); c.width = c.height = 1;
+        const x = c.getContext('2d'); x.drawImage(im, 0, 0, im.naturalWidth, Math.max(1, im.naturalHeight * 0.06), 0, 0, 1, 1);
+        const d = x.getImageData(0, 0, 1, 1).data;
+        send({ photo: { u, c: '#' + [d[0], d[1], d[2]].map(n => n.toString(16).padStart(2, '0')).join('') } });
+      });
+      im.src = u;
+    },
     closePlugins: () => closePopup('sp-actions') || closePopup('spicetify-popup-modal')
   };
   window.addEventListener('message', e => {

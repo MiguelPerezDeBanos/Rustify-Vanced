@@ -361,11 +361,11 @@ class MainActivity : ComponentActivity() {
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
                 var answered = false
-                fun finish(resp: GeckoSession.PromptDelegate.PromptResponse) {
-                    if (!answered) {
-                        answered = true
-                        result.complete(resp)
-                    }
+                // Gecko throws if a prompt is answered twice, so the answer is only built the first time.
+                fun finish(answer: () -> GeckoSession.PromptDelegate.PromptResponse) {
+                    if (answered || prompt.isComplete) return
+                    answered = true
+                    result.complete(answer())
                 }
                 val opts = mutableListOf<GeckoSession.PromptDelegate.ChoicePrompt.Choice>()
                 fun flatten(arr: Array<GeckoSession.PromptDelegate.ChoicePrompt.Choice>?) {
@@ -381,12 +381,11 @@ class MainActivity : ComponentActivity() {
                 AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle(prompt.message.orEmpty())
                     .setSingleChoiceItems(labels, selectedIdx) { dlg, i ->
-                        dlg.dismiss()
                         val item = opts[i]
-                        if (!item.disabled) finish(prompt.confirm(item.id)) else finish(prompt.dismiss())
+                        finish { if (item.disabled) prompt.dismiss() else prompt.confirm(item.id) }
+                        dlg.dismiss()
                     }
-                    .setOnCancelListener { finish(prompt.dismiss()) }
-                    .setOnDismissListener { finish(prompt.dismiss()) }
+                    .setOnDismissListener { finish { prompt.dismiss() } }
                     .show()
                 return result
             }

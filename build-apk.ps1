@@ -86,7 +86,7 @@ try {
 }
 
 $ApkSrc = Join-Path $AndroidDir "app\build\outputs\apk\release\app-release.apk"
-$ApkOut = Join-Path $ProjectRoot "RustifyVanced-v3.6.0-arm64.apk"
+$ApkOut = Join-Path $ProjectRoot "RustifyVanced-v3.6.1-arm64.apk"
 Copy-Item -Force $ApkSrc $ApkOut
 $Hash = (Get-FileHash -Algorithm SHA256 $ApkOut).Hash.ToLower()
 $SizeMb = [math]::Round((Get-Item $ApkOut).Length / 1MB, 2)
