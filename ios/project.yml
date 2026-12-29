@@ -23,8 +23,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.rustify.vanced.ios
         PRODUCT_NAME: RustifyVanced
         INFOPLIST_FILE: RustifyVanced/Info.plist
-        MARKETING_VERSION: "3.3.2"
-        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "3.3.3"
+        CURRENT_PROJECT_VERSION: "14"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO

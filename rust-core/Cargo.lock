@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "rustify_core"
-version = "3.3.2"
+version = "3.3.3"
 dependencies = [
  "jni",
  "serde",

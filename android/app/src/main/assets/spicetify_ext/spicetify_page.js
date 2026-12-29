@@ -69,23 +69,30 @@
   }
 
   // React & friends live in Spotify's bundle. Scan all webpack/rspack chunks lazily per missing symbol.
-  const bundled = { React: undefined, ReactDOM: undefined, ReactJSX: undefined, triedAt: {} };
+  const bundled = { React: undefined, ReactDOM: undefined, ReactJSX: undefined, ReactQuery: undefined, triedAt: {} };
+  function chunkRequires() {
+    const out = [];
+    const chunkKeys = Object.keys(window).filter(k => /^(webpackChunk|rspackChunk)/.test(k) && Array.isArray(window[k]));
+    for (const chunkKey of chunkKeys) {
+      let req = null;
+      attempt(() => window[chunkKey].push([[Symbol('rustify')], {}, r => { req = r; }]));
+      if (req && req.m) out.push(req);
+    }
+    return out;
+  }
   function fromBundle(name) {
     if (bundled[name] || !livePlatform) return bundled[name];
     const now = Date.now();
     if (bundled.triedAt[name] && now - bundled.triedAt[name] < 1500) return undefined;
     bundled.triedAt[name] = now;
     attempt(() => {
-      const chunkKeys = Object.keys(window).filter(k => /^(webpackChunk|rspackChunk)/.test(k) && Array.isArray(window[k]));
       const wanted = [
         ['React', /(useSyncExternalStore|useLayoutEffect|createElement)/, m => m && typeof m.createElement === 'function' && typeof m.useState === 'function' && typeof m.useEffect === 'function'],
         ['ReactDOM', /(createPortal|createRoot|flushSync)/, m => m && typeof m.createPortal === 'function' && (typeof m.createRoot === 'function' || typeof m.render === 'function')],
-        ['ReactJSX', /(\.jsxs\s*=|exports\.jsxs)/, m => m && typeof m.jsx === 'function' && typeof m.jsxs === 'function']
+        ['ReactJSX', /(\.jsxs\s*=|exports\.jsxs)/, m => m && typeof m.jsx === 'function' && typeof m.jsxs === 'function'],
+        ['ReactQuery', /(useQuery|QueryClientProvider)/, m => m && typeof m.useQuery === 'function' && typeof m.QueryClient === 'function']
       ];
-      for (const chunkKey of chunkKeys) {
-        let req = null;
-        attempt(() => window[chunkKey].push([[Symbol('rustify')], {}, r => { req = r; }]));
-        if (!req || !req.m) continue;
+      for (const req of chunkRequires()) {
         // Check already-loaded module cache first (fastest and zero side effects)
         if (req.c) {
           for (const id in req.c) {
@@ -94,7 +101,7 @@
             for (const [key, , valid] of wanted) {
               if (!bundled[key] && valid(exp)) bundled[key] = exp;
             }
-            if (bundled.React && bundled.ReactDOM && bundled.ReactJSX) return;
+            if (bundled.React && bundled.ReactDOM && bundled.ReactJSX && bundled.ReactQuery) return;
           }
         }
         for (const id in req.m) {
@@ -104,11 +111,56 @@
             const mod = attempt(() => req(id));
             if (mod && valid(mod)) bundled[key] = mod;
           }
-          if (bundled.React && bundled.ReactDOM && bundled.ReactJSX) return;
+          if (bundled.React && bundled.ReactDOM && bundled.ReactJSX && bundled.ReactQuery) return;
         }
       }
     });
     return bundled[name];
+  }
+
+  // Harvest Spotify Web's own persisted GraphQL query/mutation definitions for Spicetify.GraphQL.Definitions.
+  const gqlDefs = {};
+  const gqlQueryDefs = {};
+  const gqlMutDefs = {};
+  let gqlScanTries = 0;
+  let gqlScannedAt = 0;
+  function harvestGqlObj(obj) {
+    if (!obj || typeof obj !== 'object') return;
+    const take = v => {
+      if (v && typeof v === 'object' && typeof v.name === 'string' && typeof v.sha256Hash === 'string' && (v.operation === 'query' || v.operation === 'mutation')) {
+        gqlDefs[v.name] = v;
+        if (v.operation === 'query') gqlQueryDefs[v.name] = v;
+        else gqlMutDefs[v.name] = v;
+      }
+    };
+    take(obj);
+    for (const k in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+      take(attempt(() => obj[k], null));
+    }
+  }
+  function scanGraphQLDefinitions() {
+    if (!livePlatform || gqlScanTries >= 3) return;
+    const now = Date.now();
+    if (now - gqlScannedAt < 1500) return;
+    gqlScannedAt = now;
+    gqlScanTries++;
+    attempt(() => {
+      for (const req of chunkRequires()) {
+        if (req.c) {
+          for (const id in req.c) harvestGqlObj(req.c[id] && req.c[id].exports);
+        }
+        if (Object.keys(gqlDefs).length < 15) {
+          for (const id in req.m) {
+            const src = Function.prototype.toString.call(req.m[id]);
+            if (src.indexOf('sha256Hash') === -1) continue;
+            if (!/["'](query|mutation)["']/.test(src)) continue;
+            harvestGqlObj(attempt(() => req(id), null));
+          }
+        }
+      }
+    });
+    if (Object.keys(gqlDefs).length >= 15) gqlScanTries = 3;
   }
 
   // Relay Spotify's own synced lyrics response (line timestamps) to boost.js for Spicy Lyrics,
@@ -642,7 +694,7 @@
     const st = api && attempt(() => api.getState());
     return (st && ((st.token && st.token.accessToken) || st.accessToken)) || attempt(() => livePlatform.getSession().accessToken) || '';
   }
-  async function cosmos(method, url, body, headers) {
+  async function cosmosRaw(method, url, body, headers) {
     if (!/^https:/.test(url)) {
       const shortUrl = String(url || '').slice(0, 80);
       pluginStatuses.set('__desktop_api:' + shortUrl, {
@@ -652,30 +704,53 @@
       });
       throw new Error('Solo existe en el cliente de escritorio: ' + url);
     }
+    const m = String(method || 'GET').toUpperCase();
     const u = new URL(url);
-    const init = { method, headers: Object.assign({}, headers) };
+    const init = { method: m, headers: Object.assign({}, headers) };
     // The account token only ever goes to Spotify's own API hosts.
     if (/(^|\.)spotify\.com$/.test(u.hostname)) {
-      init.headers.Authorization = 'Bearer ' + accessToken();
-      init.headers['App-Platform'] = 'WebPlayer';
+      const tok = accessToken();
+      if (tok && !init.headers.Authorization) init.headers.Authorization = 'Bearer ' + tok;
+      if (!init.headers['App-Platform']) init.headers['App-Platform'] = 'WebPlayer';
     }
-    if (body && method === 'GET') Object.keys(body).forEach(k => u.searchParams.set(k, body[k]));
+    if (body && (m === 'GET' || m === 'HEAD')) Object.keys(body).forEach(k => u.searchParams.set(k, body[k]));
     else if (body) {
-      init.headers['Content-Type'] = 'application/json';
+      if (!init.headers['Content-Type']) init.headers['Content-Type'] = 'application/json';
       init.body = typeof body === 'string' ? body : JSON.stringify(body);
     }
     const r = await origFetch(u.toString(), init);
-    if (!r.ok) return { code: r.status, error: r.statusText, message: 'Failed to fetch', stack: undefined };
-    if (r.status === 204) return {};
+    const respHeaders = {};
+    attempt(() => r.headers.forEach((v, k) => { respHeaders[k] = v; }));
+    if (m === 'HEAD') return { status: r.status, ok: r.ok, headers: respHeaders, body: {} };
+    if (!r.ok) return { status: r.status, ok: false, headers: respHeaders, body: { code: r.status, error: r.statusText, message: 'Failed to fetch', stack: undefined } };
+    if (r.status === 204) return { status: 204, ok: true, headers: respHeaders, body: {} };
     const txt = await r.text();
-    return attempt(() => JSON.parse(txt), txt);
+    return { status: r.status, ok: true, headers: respHeaders, body: attempt(() => JSON.parse(txt), txt) };
   }
+  const cosmos = (method, url, body, headers) => cosmosRaw(method, url, body, headers).then(r => r.body);
   const CosmosAsync = {
     get: (u, b, h) => cosmos('GET', u, b, h), post: (u, b, h) => cosmos('POST', u, b, h), put: (u, b, h) => cosmos('PUT', u, b, h),
-    del: (u, b, h) => cosmos('DELETE', u, b, h), patch: (u, b, h) => cosmos('PATCH', u, b, h), head: (u, b, h) => cosmos('HEAD', u, b, h),
-    resolve: (req) => cosmos((req && req.method) || 'GET', (req && req.uri) || '', req && req.body, req && req.headers),
+    del: (u, b, h) => cosmos('DELETE', u, b, h), patch: (u, b, h) => cosmos('PATCH', u, b, h),
+    head: (u, h) => cosmosRaw('HEAD', u, null, h).then(r => r.headers),
+    request: (m, u, b, h) => cosmosRaw(m, u, b, h),
+    resolve: (mOrReq, u, b, h) => (mOrReq && typeof mOrReq === 'object')
+      ? cosmosRaw(mOrReq.method || 'GET', mOrReq.uri || mOrReq.url || '', mOrReq.body, mOrReq.headers)
+      : cosmosRaw(mOrReq, u, b, h),
     sub: () => Promise.resolve({ unsubscribe() {} }),
     postSub: () => Promise.resolve({ unsubscribe() {} })
+  };
+
+  const titleSubs = new Set();
+  const initialDocTitle = document.title || 'Spotify';
+  const AppTitle = {
+    set(t) {
+      document.title = String(t || initialDocTitle);
+      titleSubs.forEach(fn => attempt(() => fn(document.title)));
+      return Promise.resolve({ cancel: () => { document.title = initialDocTitle; } });
+    },
+    reset() { document.title = initialDocTitle; return Promise.resolve(); },
+    get() { return Promise.resolve(document.title); },
+    sub(cb) { if (typeof cb === 'function') titleSubs.add(cb); return { clear: () => titleSubs.delete(cb) }; }
   };
 
   function copyText(text) {
@@ -774,11 +849,32 @@
       TextComponent: p => h('span', { className: p.className, style: p.style }, p.children),
       IconComponent: p => h('svg', { viewBox: p.viewBox || '0 0 16 16', width: p.iconSize || 16, height: p.iconSize || 16, fill: 'currentColor', dangerouslySetInnerHTML: p.dangerouslySetInnerHTML }),
       Toggle: p => h('input', { type: 'checkbox', checked: !!p.value, disabled: p.disabled, onChange: e => p.onSelected && p.onSelected(e.target.checked) }),
-      Slider: p => h('input', { type: 'range', min: 0, max: p.max || 1, step: p.step || 0.01, value: p.value || 0, onChange: e => p.onDragMove && p.onDragMove(+e.target.value), onPointerUp: e => p.onDragEnd && p.onDragEnd(+e.target.value) })
+      Slider: p => h('input', { type: 'range', min: 0, max: p.max || 1, step: p.step || 0.01, value: p.value || 0, onChange: e => p.onDragMove && p.onDragMove(+e.target.value), onPointerUp: e => p.onDragEnd && p.onDragEnd(+e.target.value) }),
+      ConfirmDialog: p => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', padding: '8px 0' } },
+        p.titleText ? h('h3', { style: { margin: 0 } }, p.titleText) : null,
+        p.descriptionText ? h('p', { style: { margin: 0 } }, p.descriptionText) : null,
+        h('div', { style: { display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '6px' } },
+          p.cancelText !== false ? h('button', { type: 'button', className: 'sp-row', style: { width: 'auto', padding: '8px 14px' }, onClick: p.onClose || p.onOutside }, p.cancelText || 'Cancelar') : null,
+          h('button', { type: 'button', className: 'sp-row', style: { width: 'auto', padding: '8px 16px', background: 'var(--spice-accent,#1db954)', color: '#000', borderRadius: '999px' }, onClick: p.onConfirm }, p.confirmText || 'Aceptar')
+        )
+      )
     };
     const plain = p => h('div', { className: p.className, style: p.style, onClick: p.onClick }, p.children);
     return new Proxy(known, { get: (o, k) => (typeof k === 'symbol' ? undefined : o[k] || (o[k] = k === 'Cards' ? {} : p => plain(p))) });
   }
+
+  const gqlProxy = (target) => new Proxy(target, {
+    get(o, k) {
+      if (typeof k === 'string' && !(k in o)) scanGraphQLDefinitions();
+      return o[k];
+    },
+    ownKeys(o) { scanGraphQLDefinitions(); return Reflect.ownKeys(o); },
+    getOwnPropertyDescriptor(o, k) { if (typeof k === 'string' && !(k in o)) scanGraphQLDefinitions(); return Reflect.getOwnPropertyDescriptor(o, k); }
+  });
+
+  let curLocale = document.documentElement.lang || navigator.language || 'es';
+  let curUrlLocale = curLocale.split('-')[0];
+  let curDict = {};
 
   const icon = d => '<path d="' + d + '"/>';
   const Spicetify = window.Spicetify = {
@@ -787,6 +883,7 @@
     URI: SpURI,
     PopupModal,
     CosmosAsync,
+    AppTitle,
     showNotification,
     Snackbar: { enqueueSnackbar: (msg, o) => showNotification(msg, !!o && o.variant === 'error', o && o.autoHideDuration) },
     Menu: { Item: MenuItem, SubMenu: MenuSubMenu },
@@ -796,7 +893,7 @@
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.3.2-gecko'
+      extensions: [], custom_apps: [], version: '3.3.3-gecko'
     },
     fetch: (url, opts) => origFetch(url, opts),
     ReactRouter: {
@@ -811,16 +908,23 @@
     Keyboard: { KEYS: {}, registerShortcut() {}, registerIsolatedShortcut() {}, registerImportantShortcut() {}, _deregisterShortcut() {}, deregisterImportantShortcut() {}, changeShortcut() {} },
     Mousetrap: Object.assign(function () { return { bind() {}, unbind() {}, reset() {} }; }, { bind() {}, unbind() {}, reset() {}, trigger() {} }),
     GraphQL: {
-      Definitions: {}, QueryDefinitions: {}, MutationDefinitions: {},
-      Request: (def, vars) => {
+      Definitions: gqlProxy(gqlDefs), QueryDefinitions: gqlProxy(gqlQueryDefs), MutationDefinitions: gqlProxy(gqlMutDefs),
+      Context: {},
+      Handler: fn => fn,
+      Request: (def, vars, ctx) => {
+        const queryDef = typeof def === 'string' ? Spicetify.GraphQL.Definitions[def] : def;
         const client = Spicetify.Platform && (Spicetify.Platform.GraphQLClient || Spicetify.Platform.PartnerAPI);
-        if (client && typeof client.query === 'function' && def) {
-          return attempt(() => client.query(def, vars), Promise.reject(new Error('GraphQL query failed')));
+        if (client && queryDef) {
+          if (typeof client.query === 'function') return attempt(() => client.query(queryDef, vars || {}, ctx), Promise.reject(new Error('GraphQL query failed')));
+          if (typeof client.request === 'function') return attempt(() => client.request(queryDef, vars || {}, ctx), Promise.reject(new Error('GraphQL request failed')));
         }
         return Promise.reject(new Error('Solo existe en el cliente de escritorio: GraphQL'));
       }
     },
-    ReactComponent: reactComponents(), ReactHook: {}, ReactFlipToolkit: {}, expFeatureOverride: x => x,
+    ReactComponent: reactComponents(),
+    ReactHook: { DragHandler: () => () => {}, useExtractedColor: (_uri, fallback) => fallback || '#1DB954' },
+    ReactFlipToolkit: { Flipper: p => (p && p.children) || null, Flipped: p => (p && p.children) || null, spring: () => {} },
+    expFeatureOverride: x => x,
     Tippy: () => ({ setContent() {}, setProps() {}, destroy() {}, hide() {}, show() {}, enable() {}, disable() {} }), TippyProps: {},
     SVGIcons: {
       play: icon('M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.9-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z'), pause: icon('M3 2h3.5v12H3zM9.5 2H13v12H9.5z'),
@@ -836,9 +940,39 @@
       clear() {}
     },
     Locale: {
-      getLocale: () => document.documentElement.lang || navigator.language, getUrlLocale: () => navigator.language.split('-')[0],
-      get: k => k, formatDate: (d, o) => new Intl.DateTimeFormat(navigator.language, o).format(d),
-      formatNumber: (n, o) => new Intl.NumberFormat(navigator.language, o).format(n), getDictionary: () => ({})
+      get _locale() { return curLocale; },
+      get _urlLocale() { return curUrlLocale; },
+      get _dictionary() { return curDict; },
+      _supportedLocales: {},
+      _dateTimeFormats: {},
+      _relativeTimeFormat: null,
+      getLocale: () => curLocale,
+      getUrlLocale: () => curUrlLocale,
+      setLocale: l => { if (l) curLocale = String(l); },
+      setUrlLocale: l => { if (l) curUrlLocale = String(l); },
+      setDictionary: d => { if (d && typeof d === 'object') curDict = d; },
+      getDictionary: () => curDict,
+      get: (k, ...args) => {
+        const raw = (curDict && curDict[k]) || k;
+        return typeof raw === 'string' && args.length ? raw.replace(/\{(\d+)\}/g, (_, i) => (args[+i] != null ? args[+i] : '')) : raw;
+      },
+      getDateTimeFormat: o => new Intl.DateTimeFormat(curLocale, o),
+      getRelativeTimeFormat: o => new Intl.RelativeTimeFormat(curLocale, o),
+      formatDate: (d, o) => new Intl.DateTimeFormat(curLocale, o).format(d),
+      formatRelativeTime: (d, o) => {
+        const diffSec = Math.round(((d instanceof Date ? d.getTime() : Number(d)) - Date.now()) / 1000);
+        const abs = Math.abs(diffSec);
+        const rtf = new Intl.RelativeTimeFormat(curLocale, o || { numeric: 'auto' });
+        if (abs < 60) return rtf.format(diffSec, 'second');
+        if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
+        if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
+        return rtf.format(Math.round(diffSec / 86400), 'day');
+      },
+      formatNumber: (n, o) => new Intl.NumberFormat(curLocale, o).format(n),
+      formatNumberCompact: (n, o) => new Intl.NumberFormat(curLocale, Object.assign({ notation: 'compact' }, o)).format(n),
+      getSeparator: () => ' • ',
+      toLocaleLowerCase: s => String(s || '').toLocaleLowerCase(curLocale),
+      toLocaleUpperCase: s => String(s || '').toLocaleUpperCase(curLocale)
     },
     get Queue() {
       const q = (livePlayer && attempt(() => livePlayer.getQueue())) || {};
@@ -851,15 +985,34 @@
     },
     addToQueue: t => call('addToQueue', asTracks(t)),
     removeFromQueue: t => call('removeFromQueue', asTracks(t)),
-    getAudioData: () => Promise.reject(new Error('El análisis de audio solo existe en el cliente de escritorio')),
+    getAudioData: (uri) => {
+      const parsed = SpURI.from(uri || (((pstate() || {}).item || {}).uri));
+      if (!parsed || !parsed.id) return Promise.reject(new Error('Sin pista activa'));
+      return CosmosAsync.get('https://api.spotify.com/v1/audio-analysis/' + parsed.id);
+    },
     colorExtractor: () => sampleColors(coverUrl('small')),
+    getAblumArtColors: () => sampleColors(coverUrl('small')),
+    extractColorPreset: (image) => {
+      const list = Array.isArray(image) ? image : [image || coverUrl('small')];
+      return Promise.all(list.map(u => sampleColors(httpImage(u || coverUrl('small'))).then(c => ({
+        colorRaw: { hex: c.PROMINENT },
+        colorLight: { hex: c.LIGHT_VIBRANT },
+        colorDark: { hex: c.DARK_VIBRANT },
+        isFallback: false
+      })).catch(() => ({
+        colorRaw: { hex: '#1DB954' },
+        colorLight: { hex: '#1ED760' },
+        colorDark: { hex: '#14532D' },
+        isFallback: true
+      }))));
+    },
     classnames: (...a) => a.flatMap(x => (x && typeof x === 'object' ? Object.keys(x).filter(k => x[k]) : x || [])).join(' '),
     isExtensionEnabled: id => enabledExtIds.has(id),
     _onBundle: fn => bundleHooks.push(fn),
     _applyRate: applyRate,
     _coverUrl: coverUrl
   };
-  ['React', 'ReactDOM', 'ReactJSX'].forEach(k => Object.defineProperty(Spicetify, k, { configurable: true, get: () => fromBundle(k) }));
+  ['React', 'ReactDOM', 'ReactJSX', 'ReactQuery'].forEach(k => Object.defineProperty(Spicetify, k, { configurable: true, get: () => fromBundle(k) }));
 
   function sampleColors(url) {
     return new Promise((resolve, reject) => {
@@ -993,9 +1146,13 @@
     };
     const reg = p.getRegistry();
     p.Registry = reg;
+    const EXTRA_PLATFORM_SERVICES = new Set([
+      'History', 'GraphQLClient', 'RequestBuilder', 'EventSender', 'ReduxStore',
+      'RemoteConfiguration', 'FeatureFlags', 'Translations', 'Session', 'PartnerAPI'
+    ]);
     [...reg._map.keys()].forEach(k => {
       const name = k && k.description;
-      if (name && (name.endsWith('API') || name === 'History' || name === 'GraphQLClient')) lazy(name, () => reg.resolve(k));
+      if (name && (name.endsWith('API') || EXTRA_PLATFORM_SERVICES.has(name))) lazy(name, () => reg.resolve(k));
     });
     Object.keys(p).forEach(k => { if (k.startsWith('get') && k.length > 3 && typeof p[k] === 'function') lazy(k.slice(3), () => p[k]()); });
     if (!('ClipboardAPI' in p)) {
@@ -1052,6 +1209,7 @@
       onPlayerUpdate();
     }
     platformReady = true;
+    setTimeout(scanGraphQLDefinitions, 700);
     Spicetify.Events.platformLoaded.fire();
     Spicetify.Events.webpackLoaded.fire();
     if (pendingBundle) applyBundle(pendingBundle); else send({ pageReady: true });
