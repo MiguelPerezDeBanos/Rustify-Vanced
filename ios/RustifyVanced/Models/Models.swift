@@ -4,7 +4,6 @@ enum TrackSource: String, Codable, Hashable {
     case audius
     case localFile
     case youtubeEmbed
-    case spotifyImported
 }
 
 struct Track: Identifiable, Codable, Hashable {
@@ -79,7 +78,7 @@ struct SpicetifyTheme: Identifiable, Codable, Hashable {
 
     static let builtins: [SpicetifyTheme] = [
         SpicetifyTheme(id: "catppuccin_mocha", name: "Catppuccin Mocha", author: "catppuccin/spicetify", tagline: "Pastel oscuro icónico", mainHex: "#1E1E2E", sidebarHex: "#11111B", cardHex: "#26263A", accentHex: "#CBA6F7", textHex: "#CDD6F4", subtextHex: "#A6ADC8"),
-        SpicetifyTheme(id: "spotify_classic", name: "Spotify Classic", author: "Spicetify", tagline: "Oscuro original + verde", mainHex: "#121212", sidebarHex: "#000000", cardHex: "#181818", accentHex: "#1DB954", textHex: "#FFFFFF", subtextHex: "#B3B3B3"),
+        SpicetifyTheme(id: "spotify_classic", name: "Verde clásico", author: "Spicetify", tagline: "Oscuro original + verde", mainHex: "#121212", sidebarHex: "#000000", cardHex: "#181818", accentHex: "#1DB954", textHex: "#FFFFFF", subtextHex: "#B3B3B3"),
         SpicetifyTheme(id: "bloom_fluent", name: "Bloom Glass", author: "nimsandu/spicetify-bloom", tagline: "Cristal Fluent moderno", mainHex: "#141722", sidebarHex: "#0D0F17", cardHex: "#1F2436", accentHex: "#60CDFF", textHex: "#F4F6FA", subtextHex: "#9EA8C2"),
         SpicetifyTheme(id: "comfy", name: "Comfy Dark", author: "Comfy-Themes", tagline: "Azul marino e índigo", mainHex: "#151924", sidebarHex: "#10131C", cardHex: "#1E2434", accentHex: "#7C9CFF", textHex: "#ECEFF8", subtextHex: "#95A0BA"),
         SpicetifyTheme(id: "dribbblish", name: "Dribbblish", author: "spicetify-themes", tagline: "Tarjetas suaves coral", mainHex: "#17171D", sidebarHex: "#101015", cardHex: "#22222B", accentHex: "#F28B82", textHex: "#F1F3F4", subtextHex: "#9AA0A6"),
@@ -92,7 +91,7 @@ struct SpicetifyTheme: Identifiable, Codable, Hashable {
         SpicetifyTheme(id: "tokyo_night", name: "Tokyo Night", author: "spicetify-themes", tagline: "Azul eléctrico nocturno", mainHex: "#1A1B26", sidebarHex: "#13141C", cardHex: "#24283B", accentHex: "#7AA2F7", textHex: "#C0CAF5", subtextHex: "#787C99"),
         SpicetifyTheme(id: "everforest", name: "Everforest", author: "spicetify-themes", tagline: "Bosque orgánico", mainHex: "#272E33", sidebarHex: "#1E2326", cardHex: "#323C41", accentHex: "#A7C080", textHex: "#D3C6AA", subtextHex: "#9DA9A0"),
         SpicetifyTheme(id: "gruvbox", name: "Gruvbox Warm", author: "spicetify-themes", tagline: "Retro cálido ámbar", mainHex: "#1D2021", sidebarHex: "#141617", cardHex: "#282828", accentHex: "#FABD2F", textHex: "#FBF1C7", subtextHex: "#BDAE93"),
-        SpicetifyTheme(id: "cyberpunk_neon", name: "Cyberpunk 2077", author: "Spicetify Community", tagline: "Cian neón futurista", mainHex: "#0B0D17", sidebarHex: "#06070D", cardHex: "#15192B", accentHex: "#00F5D4", textHex: "#F1FAFF", subtextHex: "#93A3C2"),
+        SpicetifyTheme(id: "cyberpunk_neon", name: "Neón cian", author: "Spicetify Community", tagline: "Cian neón futurista", mainHex: "#0B0D17", sidebarHex: "#06070D", cardHex: "#15192B", accentHex: "#00F5D4", textHex: "#F1FAFF", subtextHex: "#93A3C2"),
         SpicetifyTheme(id: "text_terminal", name: "Text Terminal", author: "spicetify-themes", tagline: "CLI minimalista", mainHex: "#0A0A0A", sidebarHex: "#050505", cardHex: "#141414", accentHex: "#22C55E", textHex: "#E5E7EB", subtextHex: "#9CA3AF")
     ]
 

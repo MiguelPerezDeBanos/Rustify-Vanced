@@ -40,7 +40,7 @@ data class SpicetifyThemeItem(
     companion object {
         fun fromJson(obj: JSONObject): SpicetifyThemeItem = SpicetifyThemeItem(
             id = obj.optString("id", "spotify_classic"),
-            name = obj.optString("name", "Spotify Classic"),
+            name = obj.optString("name", "Verde clásico"),
             author = obj.optString("author", "Spicetify"),
             tagline = obj.optString("tagline", ""),
             mainHex = obj.optString("main_hex", "#121212"),

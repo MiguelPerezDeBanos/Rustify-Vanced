@@ -4,7 +4,7 @@ enum MusicServices {
     private static let session: URLSession = {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 15
-        cfg.httpAdditionalHeaders = ["User-Agent": "RustifyVanced-iOS/3.3"]
+        cfg.httpAdditionalHeaders = ["User-Agent": "RustifyVanced-iOS/3.6"]
         return URLSession(configuration: cfg)
     }()
 
@@ -190,64 +190,6 @@ enum MusicServices {
             let txt = ns.substring(with: m.range(at: 3)).trimmingCharacters(in: .whitespaces)
             return LyricLine(timeSeconds: min * 60.0 + sec, text: txt.isEmpty ? "♪" : txt)
         }
-    }
-
-    // MARK: - Spicetify Public Playlist Link Importer (Open Embed Metadata)
-
-    static func importSpotifyPublicPlaylist(rawURL: String) async throws -> UserPlaylist {
-        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let regex = try? NSRegularExpression(pattern: #"(playlist|album)/([A-Za-z0-9]+)"#),
-              let match = regex.firstMatch(in: trimmed, range: NSRange(location: 0, length: (trimmed as NSString).length)) else {
-            throw NSError(domain: "Import", code: 1, userInfo: [NSLocalizedDescriptionKey: "Pega un enlace válido de open.spotify.com/playlist/... o /album/..."])
-        }
-        let ns = trimmed as NSString
-        let kind = ns.substring(with: match.range(at: 1))
-        let id = ns.substring(with: match.range(at: 2))
-        guard let embedURL = URL(string: "https://open.spotify.com/embed/\(kind)/\(id)") else {
-            throw NSError(domain: "Import", code: 2, userInfo: [NSLocalizedDescriptionKey: "Enlace inválido"])
-        }
-        let (data, _) = try await session.data(from: embedURL)
-        guard let html = String(data: data, encoding: .utf8),
-              let startRange = html.range(of: "<script id=\"__NEXT_DATA__\" type=\"application/json\">"),
-              let endRange = html[startRange.upperBound...].range(of: "</script>") else {
-            throw NSError(domain: "Import", code: 3, userInfo: [NSLocalizedDescriptionKey: "No se pudieron leer metadatos públicos de esa lista."])
-        }
-        let jsonStr = String(html[startRange.upperBound..<endRange.lowerBound])
-        guard let jsonData = jsonStr.data(using: .utf8),
-              let root = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-              let props = root["props"] as? [String: Any],
-              let pageProps = props["pageProps"] as? [String: Any],
-              let state = pageProps["state"] as? [String: Any],
-              let stateData = state["data"] as? [String: Any],
-              let entity = stateData["entity"] as? [String: Any] else {
-            throw NSError(domain: "Import", code: 4, userInfo: [NSLocalizedDescriptionKey: "Formato de lista pública no reconocido."])
-        }
-
-        let name = (entity["name"] as? String) ?? "Lista importada"
-        let trackList = (entity["trackList"] as? [[String: Any]]) ?? []
-        var imported: [Track] = []
-        for row in trackList.prefix(35) {
-            let title = (row["title"] as? String) ?? ""
-            let artist = (row["subtitle"] as? String) ?? ""
-            let durMs = (row["duration"] as? Double) ?? 0
-            guard !title.isEmpty else { continue }
-            let preview = ((row["audioPreview"] as? [String: Any])?["url"] as? String) ?? ""
-            imported.append(Track(
-                id: "spimp:\(id):\(imported.count)",
-                title: title,
-                artist: artist,
-                album: name,
-                duration: durMs / 1000.0,
-                artworkURL: "",
-                streamURL: preview,
-                youtubeVideoID: nil,
-                source: .spotifyImported
-            ))
-        }
-        guard !imported.isEmpty else {
-            throw NSError(domain: "Import", code: 5, userInfo: [NSLocalizedDescriptionKey: "La lista está vacía o es privada."])
-        }
-        return UserPlaylist(id: UUID().uuidString, name: name, subtitle: "Importada (\(imported.count) temas)", tracks: imported)
     }
 
     // MARK: - Spicetify Marketplace Live Theme Browser (color.ini)

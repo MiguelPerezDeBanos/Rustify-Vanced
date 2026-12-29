@@ -82,12 +82,13 @@
     :root { --sb-nav: 64px; --sb-safe-b: env(safe-area-inset-bottom, 0px); --sb-safe-t: env(safe-area-inset-top, 0px); --sb-ease: cubic-bezier(.2,.8,.2,1); --sb-text: var(--spice-text, #fff); --sb-dim: var(--spice-subtext, #b3b3b3); --sb-bg: var(--spice-main, #121212);
       --sb-raise: color-mix(in srgb, var(--spice-text, #fff) 9%, var(--spice-main, #121212)); }
     body.sb-compact-nav { --sb-nav: 52px; }
+    input, textarea { caret-color: var(--spice-accent, #1db954); }
     ::selection { background: rgba(var(--spice-rgb-accent, 29,185,84), .4); }
     #sb-lib-btn, [data-testid="home-button"], [data-testid="friend-activity-button"] { display: none !important; }
     #sb-nav { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--sb-nav) + var(--sb-safe-b)); z-index: 40; display: flex; padding: 2px 4px var(--sb-safe-b); box-sizing: border-box;
       background: var(--sb-bg); border-top: 1px solid rgba(var(--spice-rgb-text, 255,255,255), .06); user-select: none; -webkit-user-select: none; }
     #sb-nav::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(var(--sb-bar, 0px) + 22px); background: linear-gradient(transparent, var(--sb-bg)); pointer-events: none; }
-    #sb-nav button { flex: 1; min-width: 0; background: none; border: 0; color: var(--sb-dim); display: flex; flex-direction: column; font-family: inherit; font-size: 11px; line-height: 14px; font-weight: 500;
+    #sb-nav button { flex: 1; min-width: 0; background: none; border: 0; color: var(--sb-dim); display: flex; flex-direction: column; font-family: inherit; font-size: 12px; line-height: 15px; font-weight: 500;
       align-items: center; justify-content: center; gap: 3px; padding: 0 2px; cursor: pointer; transition: color .18s ease; }
     #sb-nav i { display: flex; align-items: center; justify-content: center; width: 52px; height: 30px; border-radius: 15px; transition: background-color .18s ease, transform .18s var(--sb-ease); }
     #sb-nav button.on { color: var(--sb-text); font-weight: 700; }
@@ -162,8 +163,9 @@
     #searchPage > div { padding-top: 4px !important; }
     #main-view [data-testid="topbar"] { height: 56px !important; min-height: 56px !important; }
     #main-view [data-testid="topbar-content-wrapper"] { padding-left: 56px !important; padding-right: 16px !important; min-width: 0 !important; }
-    #main-view [data-testid="topbar-content"] { min-width: 0 !important; overflow: hidden !important; transition: opacity .18s ease; }
+    #main-view [data-testid="topbar-content"] { position: static !important; inset: auto !important; height: auto !important; padding: 0 !important; border: 0 !important; background: none !important; backdrop-filter: none !important; min-width: 0 !important; overflow: hidden !important; transition: opacity .18s ease; }
     #main-view [data-testid="topbar-content"] [data-testid="play-button"] { display: none !important; }
+    body:not(.sb-scrolled) #main-view [data-testid="topbar"] > div[style*="--background-base"] { opacity: 0 !important; }
     body:not(.sb-scrolled) #main-view [data-testid="topbar-content"] { opacity: 0 !important; pointer-events: none !important; }
     /* Themes paint page sections; the artwork behind the header has to stay visible. */
     #main-view:has([data-testid="background-image"]) main > section { background: transparent !important; }
@@ -187,6 +189,9 @@
     [data-testid="login-button"] > span { min-height: 36px !important; padding: 0 16px !important; font-size: 14px !important; background: var(--sb-text) !important; color: var(--sb-bg) !important; }
     [data-testid="global-nav-bar"] > div:first-of-type { display: none !important; }
     [data-testid="now-playing-bar"], [data-testid="signup-bar"] { min-height: 0 !important; max-width: 100% !important; overflow: hidden; box-sizing: border-box; position: relative; }
+    /* Desktop themes frame each panel and list; on a phone those panels are the whole screen. */
+    #main-view, #main-view + div, #Desktop_LeftSidebar_Id, #main-view [data-testid="track-list"], [data-testid="global-nav-bar"], [data-testid="now-playing-bar"], [data-testid="now-playing-bar"] > div { border: 0 !important; }
+    #main-view [data-testid="track-list"] { border-radius: 0 !important; background: none !important; box-shadow: none !important; }
     #main-view { min-width: 0 !important; border-radius: 0 !important; }
     #main-view, #main-view * { --content-spacing: 16px !important; }
     #main-view [data-testid="home-page"] > div:not(#sb-recent) { padding-inline: 0 !important; gap: 4px !important; }
@@ -196,14 +201,30 @@
     #main-view [data-testid="home-page"] [role="list"]:is(:has([role="checkbox"]), :has([data-encore-id="chip"])) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; padding-inline: 16px !important; gap: 8px !important; }
     #main-view [data-testid="rich-title-row-shelf-header"] h2, #main-view [data-testid="rich-title-row-shelf-header"] h2 *, #main-view [data-testid="grid-container"] h2 { font-size: 20px !important; line-height: 24px !important; font-weight: 800 !important; letter-spacing: -.015em; color: var(--sb-text) !important; }
     #main-view [data-testid="rich-title-row-shelf-header"] { min-height: 40px !important; }
+    /* The first shelf leads the page; the rest stay at browsing size. */
+    #main-view [data-testid="home-page"] > div > :nth-child(1 of section[data-testid="component-shelf"]) [role="grid"] { grid-auto-columns: clamp(196px, 57vw, 248px) !important; }
+    #main-view [data-testid="home-page"] > div > :nth-child(1 of section[data-testid="component-shelf"]) [data-encore-id="cardTitle"] { font-size: 16px !important; line-height: 22px !important; }
+    #main-view [data-testid="carousel-scroller"] [data-encore-id="card"] span[style*="line-clamp"] { --encore-line-clamp: 1 !important; -webkit-line-clamp: 1 !important; }
+    /* Small controls keep their look and get a 44px touch area. */
+    [data-encore-id="chip"], [data-testid="see-all-link"], #main-view [data-testid="action-bar-row"] button:not([data-testid="play-button"]) { position: relative; }
+    [data-encore-id="chip"]::after, #main-view [data-testid="action-bar-row"] button:not([data-testid="play-button"])::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
     #main-view [data-testid="see-all-link"] span { font-size: 13px !important; font-weight: 600 !important; }
     #main-view [data-testid="component-shelf"] { min-height: 0 !important; --shelf-min-height: 0px !important; }
     /* Shelves: Spotify's own carousel wrapper bleeds -24px on the left, so 40px grid padding puts card #1 at exact x=16px. */
     #main-view [data-testid="carousel-scroller"] { scroll-padding-inline: 40px !important; scrollbar-width: none !important; }
     #main-view [data-testid="carousel-scroller"] [role="grid"] { grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: clamp(144px, 40vw, 176px) !important; column-gap: 0 !important; padding-inline: 40px !important; height: auto !important; }
+    /* Chip rows use the same carousel as the shelves, but every chip is as wide as its text. */
+    #main-view [data-testid="carousel-scroller"]:has([data-encore-id="chip"]) { mask-image: none !important; -webkit-mask-image: none !important; animation: none !important; padding: 0 !important; margin: 0 !important; scroll-padding-inline: 16px !important; }
+    #main-view [data-testid="carousel-scroller"]:has([data-encore-id="chip"]) [role="grid"], #main-view [data-testid="carousel-scroller"]:has([data-encore-id="chip"]) > div { display: flex !important; gap: 8px !important; width: max-content !important; min-width: 0 !important; padding: 0 16px !important; box-sizing: border-box; }
+    #main-view [data-testid="carousel-scroller"]:has([data-encore-id="chip"]) > div > * { flex: none !important; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }
+    #main-view [data-testid="carousel-scroller"]:has([data-encore-id="chip"]) [data-carousel-item] { width: auto !important; padding: 0 !important; }
+    #main-view div:has(> * > [data-testid="carousel-scroller"] [data-encore-id="chip"]), #main-view div:has(> [data-testid="carousel-scroller"] [data-encore-id="chip"]) { padding-inline: 0 !important; margin-inline: 0 !important; }
+    #main-view [data-encore-id="chip"], #main-view [data-encore-id="chip"] > span { width: auto !important; max-width: none !important; white-space: nowrap; }
+    body.sb-r-home #main-view div[style*="--background-base"]:empty { background: var(--sb-bg) !important; }
+    body.sb-r-home #main-view div[style*="--background-base"]:empty::after { display: none !important; }
     #main-view [data-testid="carousel-scroller"] [role="row"] { width: 100% !important; min-width: 0 !important; }
     #main-view [data-testid="carousel-scroller"] [data-carousel-item] { width: 100% !important; min-width: 0 !important; padding-inline-end: 12px !important; box-sizing: border-box !important; }
-    #main-view [data-testid="carousel-scroller"] [data-encore-id="card"] { --box-padding: 0px !important; padding: 4px 0 12px !important; width: 100% !important; box-sizing: border-box; }
+    #main-view [data-testid="carousel-scroller"] [data-encore-id="card"] { --box-padding: 0px !important; padding: 4px 0 !important; width: 100% !important; box-sizing: border-box; }
     #main-view [data-encore-id="card"] [data-encore-id="tagIcon"] { margin-inline-end: 6px; }
     #main-view [data-encore-id="card"] { transition: transform .16s var(--sb-ease); background: none !important; }
     #main-view [data-encore-id="card"]:active { transform: scale(.965); }
@@ -228,6 +249,7 @@
     #searchPage div:has(> [data-testid="herocard-click-handler"]) img { width: 72px !important; height: 72px !important; }
     #searchPage [data-testid="browse-all-grid"], #searchPage section > [data-testid="grid-container"]:not(:has([data-testid="herocard-click-handler"])) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; margin-inline: 0 !important; padding: 0 !important; box-sizing: border-box !important; }
     #searchPage section > [data-testid="grid-container"] > [role="listitem"] { padding: 0 !important; min-width: 0 !important; }
+    #searchPage section > [data-testid="grid-container"] a:not([href*="/artist/"]):not([href*="/album/"]):not([href*="/track/"]):not([href*="/playlist/"]) { background-image: linear-gradient(#0000003d, #0000003d) !important; }
     #searchPage section > [data-testid="grid-container"] a { transition: transform .16s var(--sb-ease); min-height: 92px; border-radius: 8px !important; }
     #searchPage section > [data-testid="grid-container"] a:active { transform: scale(.965); }
     #searchPage section > [data-testid="grid-container"] a span { font-size: 15px !important; line-height: 19px !important; font-weight: 700 !important; }
@@ -256,6 +278,9 @@
     body.sb-clean-list [data-testid="entityTitle"] h1 { font-size: clamp(24px, 7vw, 30px) !important; line-height: 1.15 !important; font-weight: 800 !important; letter-spacing: -.02em; color: #fff !important; text-wrap: balance; overflow-wrap: break-word; }
     body.sb-clean-list [data-testid="entity-header"] div:has(> span > [data-testid="entityTitle"]) { display: flex !important; flex-direction: column !important; gap: 4px !important; }
     body.sb-clean-list [data-testid="entity-header"] span:has(+ span > [data-testid="entityTitle"]) { order: 1; color: #ffffffbd !important; font-size: 13px !important; }
+    /* Text over the artwork colour stays white whatever the theme uses for secondary text. */
+    #main-view [data-testid="entity-header"] :is(span, div)[data-encore-id="text"] { color: #ffffffc7 !important; }
+    #main-view [data-testid="entity-header"] :is([data-testid="creator-link"], [data-testid="entityTitle"] *) { color: #fff !important; }
     body.sb-clean-list [data-testid="entity-header"] [data-testid="creator-link"] { font-weight: 700 !important; }
     #main-view :is([data-testid="album-page"], [data-testid="playlist-page"]) { isolation: isolate; }
     /* One wash of the artwork colour runs from the status bar to the first songs. */
@@ -265,12 +290,15 @@
     body.sb-clean-list [data-testid="artist-page"] [data-testid="entityTitle"] h1 { font-size: clamp(32px, 10.5vw, 46px) !important; line-height: 1.05 !important; }
     body.sb-clean-list [data-testid="entity-header"] { padding-bottom: 0 !important; }
     body.sb-clean-list [data-testid="action-bar"] { height: auto !important; padding: 0 16px !important; }
-    body.sb-clean-list [data-testid="action-bar-row"] { flex-wrap: nowrap !important; gap: 16px !important; padding: 6px 0 10px !important; align-items: center; min-height: 60px; }
+    body.sb-clean-list [data-testid="action-bar-row"] { flex-wrap: nowrap !important; gap: 20px !important; padding: 6px 0 10px !important; align-items: center; min-height: 60px; }
     body.sb-clean-list [data-testid="action-bar-row-trailing"] { display: none !important; }
     body.sb-clean-list [data-testid="action-bar-row"] > div:has(> [data-testid="play-button"]) { order: 10; padding: 0 !important; margin: 0 !important; flex: none !important; }
     body.sb-clean-list [data-testid="action-bar-row"] [data-testid="play-button"] { width: 48px !important; height: 48px !important; min-width: 48px !important; border-radius: 9999px !important; }
     body.sb-clean-list [data-testid="action-bar-row"]:not(:has([data-testid="action-bar-row-actions"] > button:not([data-testid]))) > div:has(> [data-testid="play-button"]) { margin-left: auto !important; }
-    body.sb-clean-list [data-testid="action-bar-row-actions"] > button:not([data-testid]) { order: 9; margin-left: auto !important; }
+    /* Shuffle sits next to play; saving for offline does not exist outside the desktop client. */
+    body.sb-clean-list [data-testid="action-bar-row"] button:is([aria-label*="descarg" i], [aria-label*="download" i]) { display: none !important; }
+    body.sb-clean-list [data-testid="action-bar-row-actions"] > button:not([data-testid]) { order: 9; }
+    body.sb-clean-list [data-testid="action-bar-row-actions"] > button:not([data-testid]):not(button:not([data-testid]):not([aria-label*="descarg" i]):not([aria-label*="download" i]) ~ button) { margin-left: auto !important; }
 
     /* Track rows: cover, title, menu. Clean ellipsis + balanced highlight padding. */
     body.sb-clean-list [role="grid"] > [role="presentation"]:has(> [role="presentation"] > [role="row"] > [role="columnheader"]) { display: none !important; }
@@ -287,13 +315,114 @@
     #main-view div:has(> [data-testid="track-list"]) + button, #main-view div:has(> [data-testid="track-list"]) + button > div { padding-inline: 0 !important; }
     body.sb-clean-list [data-testid="tracklist-row"]:active { background: rgba(var(--spice-rgb-text, 255,255,255), .1) !important; box-shadow: -8px 0 0 rgba(var(--spice-rgb-text, 255,255,255), .1), 8px 0 0 rgba(var(--spice-rgb-text, 255,255,255), .1); }
 
+    /* Video previews: Spotify's desktop window becomes a full-screen vertical feed. Swiping moves between clips. */
+    [data-testid="watch-feed-view"] { position: fixed !important; inset: 0 !important; z-index: 80; width: 100% !important; height: 100dvh !important; max-width: none !important; aspect-ratio: auto !important; border: 0 !important; border-radius: 0 !important; container-type: normal !important; background-image: none !important; overflow: hidden; }
+    body.sb-feed :is(#sb-nav, #sb-mini, #sb-back, [data-testid="now-playing-bar"]) { visibility: hidden !important; }
+    div:has(> [data-testid="watch-feed-view"]) { backdrop-filter: none !important; }
+    [data-testid="watch-feed-view"] > div { position: absolute !important; inset: 0 !important; display: block !important; padding: 0 !important; }
+    [data-testid="watch-feed-view"] > div::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(#0000008c, #0000 18%, #0000 48%, #000000d9); }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; padding: 0 !important; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :nth-child(2) { display: none !important; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child { inset: 0 !important; width: 100% !important; height: 100% !important; padding: 0 !important; gap: 2px !important; overscroll-behavior: contain; touch-action: pan-y; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child > div { flex: none !important; width: 100% !important; height: calc(100% - 2px) !important; margin: 0 !important; padding: 0 !important; display: flex !important; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child > div > div { inset: 0 !important; margin: 0 !important; flex: 1 1 100% !important; width: 100% !important; height: 100% !important; aspect-ratio: auto !important; border-radius: 0 !important; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child > div > div > div { animation: none !important; width: 100% !important; aspect-ratio: auto !important; border-radius: 0 !important; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child > div > div > div::after { display: none !important; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(3) :is(a, span) { white-space: nowrap; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child > div > div:has(video), [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child > div > div:has(video) div { width: 100% !important; height: 100% !important; margin: 0 !important; aspect-ratio: auto !important; border-radius: 0 !important; }
+    [data-testid="watch-feed-view"] > div > :nth-child(2) > :first-child video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+    /* What is playing, bottom left, clear of the buttons. */
+    [data-testid="watch-feed-view"] > div > :first-child { position: absolute !important; inset: 0 !important; z-index: 2; width: auto !important; height: auto !important; display: flex !important; flex-direction: column !important; justify-content: flex-end !important; gap: 12px !important; box-sizing: border-box; pointer-events: none;
+      padding: calc(20px + var(--sb-safe-t)) 80px calc(32px + var(--sb-safe-b)) 16px !important; }
+    [data-testid="watch-feed-view"] > div > :first-child :is(a, button) { pointer-events: auto; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:first-child { margin-bottom: auto; padding-inline-end: 24px; }
+    [data-testid="watch-feed-view"] > div > :first-child > div { min-width: 0; min-height: 0 !important; padding: 0 !important; gap: 8px !important; }
+    [data-testid="watch-feed-view"] > div > :first-child > div > div { max-width: 100% !important; min-height: 0 !important; }
+    [data-testid="watch-feed-view"] [data-testid="watch-feed-title"] { font-size: 16px !important; line-height: 22px !important; font-weight: 700 !important; display: -webkit-box; -webkit-line-clamp: 1; color: #fff !important; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(2) a { color: #fff !important; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(2) > :first-child :is(div, a) { min-height: 0 !important; font-size: 24px !important; line-height: 1.2 !important; font-weight: 800 !important; letter-spacing: -.02em; -webkit-line-clamp: 2 !important; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(2) > :nth-child(2) { display: block !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(2) > :nth-child(2) * { display: inline !important; font-size: 15px !important; color: #ffffffd9 !important; }
+    /* The cover repeats what the clip already shows; only the progress line stays, along the bottom edge. */
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(2) > :nth-child(3) { position: static !important; height: 0 !important; margin: 0 !important; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(2) > :nth-child(3) img { display: none !important; }
+    [data-testid="watch-feed-view"] [data-testid="watch-feed-progress-bar"] { position: absolute !important; left: 16px; right: 16px; bottom: calc(14px + var(--sb-safe-b)); width: auto !important; height: 3px !important; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(3) button { min-height: 40px !important; white-space: nowrap; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(3) > div { flex-wrap: nowrap !important; min-width: 0; }
+    [data-testid="watch-feed-view"] > div > :first-child > div:nth-child(3) > :nth-child(2) { height: 40px !important; overflow: auto hidden !important; scrollbar-width: none; pointer-events: auto; }
+    /* Actions within reach of the thumb. */
+    [data-testid="watch-feed-view"] > div > :nth-child(3) { position: absolute !important; inset: 0 !important; z-index: 3; width: auto !important; height: auto !important; padding: 0 !important; pointer-events: none; }
+    [data-testid="watch-feed-view"] > div > :nth-child(3) > :first-child { position: absolute; top: calc(6px + var(--sb-safe-t)); right: 8px; gap: 0 !important; pointer-events: auto; }
+    [data-testid="watch-feed-view"] > div > :nth-child(3) > :nth-child(2) { position: absolute; right: 8px; bottom: calc(32px + var(--sb-safe-b)); gap: 8px; padding: 0 !important; align-items: center; pointer-events: auto; }
+    [data-testid="watch-feed-view"] > div > :nth-child(3) :is(button, [role="button"]) { min-width: 48px !important; min-height: 48px !important; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; color: #fff !important; }
+    [data-testid="watch-feed-view"] > div > :nth-child(3) button svg { width: 26px !important; height: 26px !important; fill: currentColor; filter: drop-shadow(0 1px 3px #0009); }
+    [data-testid="watch-feed-view"] > div > :nth-child(3) > :nth-child(3) { visibility: hidden !important; }
+
+    /* Theme guard: desktop themes rebuild the window grid and float its panels. The phone frame wins over all of them. */
+    html:not(#sb-none), html > body:not(#sb-none) { margin: 0 !important; padding: 0 !important; border: 0 !important; background-color: var(--sb-bg) !important; }
+    /* Transparent-window themes have nothing behind them on Android: the scheme colour stands in for the desktop. */
+    html:not(#sb-none):not(#sb-none) { background-color: var(--spice-base, #121212) !important; }
+    html body #main:not(#sb-none), html body #main:not(#sb-none) > div:first-of-type { margin: 0 !important; padding: 0 !important; border: 0 !important; inset: 0 !important; transform: none !important; }
+    html body #main-view:not(#sb-none) > * { border: 0 !important; margin: 0 !important; border-radius: 0 !important; }
+    html body #main-view [data-testid="action-bar"]:not(#sb-none), html body #main-view [data-testid="action-bar-row"]:not(#sb-none) { position: static !important; width: 100% !important; max-width: none !important; margin: 0 !important; transform: none !important; float: none !important; box-sizing: border-box; }
+    html body #main-view [data-testid="action-bar"]:not(#sb-none) { padding: 0 16px !important; }
+    html body ${GRID}:not(#sb-none) {
+      padding: 0 0 calc(var(--sb-nav) + var(--sb-safe-b)) 0 !important; border: 0 !important; inset: auto !important; transform: none !important; display: grid !important; grid-template-areas: "top-banner" "global-nav" "main-view" "now-playing-bar" !important; grid-template-columns: minmax(0, 1fr) !important;
+      grid-template-rows: auto auto minmax(0, 1fr) auto !important; width: 100% !important; margin: 0 !important; gap: 0 !important; background-color: var(--sb-bg) !important; }
+    html body #main-view:not(#sb-none) { display: flex !important; border: 0 !important; grid-area: main-view !important; position: relative !important; inset: auto !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; transform: none !important; }
+    html body #main-view:not(#sb-none)::before, html body #main-view:not(#sb-none)::after { display: none !important; }
+    html body [data-testid="global-nav-bar"]:not(#sb-none) { position: relative !important; inset: auto !important; width: 100% !important; transform: none !important; }
+    html body [data-testid="global-nav-bar"]:not(#sb-none)::before { position: static !important; transform: none !important; margin: 0 !important; }
+    html body #main-view :is([data-testid="album-page"], [data-testid="playlist-page"], [data-testid="artist-page"], [data-testid="track-page"], [data-testid="home-page"]) { padding-inline: 0 !important; padding-top: 0 !important; margin: 0 !important; }
+    html body #main-view [data-testid="entity-header"] { margin: 0 !important; border-radius: 0 !important; width: 100% !important; }
+    html body #main-view [data-testid="entity-header"] [data-testid="creator-link"] { font-size: 13px !important; line-height: inherit !important; }
+    html body #main-view [data-testid="carousel-scroller"] [data-encore-id="card"]:not(#sb-none) { display: flex !important; }
+    html body #main-view [data-encore-id="card"] div:has(> a > [id^="card-title"]) { align-items: flex-start !important; text-align: start !important; }
+    html body #main-view [data-encore-id="card"] :is([data-encore-id="cardTitle"], [id^="card-title"]) { margin: 0 !important; padding: 0 !important; text-align: start !important; color: var(--sb-text) !important; }
+    html body #main-view [data-encore-id="card"] :is([data-encore-id="cardSubtitle"], [id^="card-subtitle"]), html body #main-view [data-encore-id="card"] [id^="card-subtitle"] * { color: var(--spice-subtext, #b3b3b3) !important; }
+    html body.sb-clean-list #main-view [data-testid="track-list"]:not(#sb-none) { display: block !important; margin: 0 !important; padding: 0 !important; width: 100% !important; }
+    html body.sb-clean-list #main-view :is([data-testid="album-page"], [data-testid="playlist-page"]) div:has(> [data-testid="track-list"]) { margin-inline: 0 !important; padding-inline: 0 !important; }
+    html body.sb-clean-list #main-view :is([data-testid="album-page"], [data-testid="playlist-page"]) > .contentSpacing { margin-inline: 0 !important; padding-inline: 16px !important; box-sizing: border-box; }
+    html body.sb-clean-list #main-view div:has(> div > [data-testid="action-bar"]) { inset: auto !important; width: 100% !important; margin: 0 !important; }
+    html body.sb-clean-list #main-view [data-testid="action-bar-row"] div:has(> [data-testid="play-button"]) { display: block !important; position: static !important; opacity: 1 !important; visibility: visible !important; transform: none !important; }
+    html body.sb-clean-list #main-view [data-testid="action-bar-row"]:not(#sb-none) [data-testid="play-button"]:not(#sb-none) { display: inline-flex !important; position: relative !important; inset: auto !important; opacity: 1 !important; visibility: visible !important; transform: none !important; margin: 0 !important; width: 48px !important; height: 48px !important; min-width: 48px !important; max-width: none !important; max-height: none !important; }
+    html body [data-tippy-root]:not(#sb-none) > #context-menu { margin: 0 !important; padding: 0 !important; }
+
+    /* Genre, profile and concert headers fade into the page without a visible seam. */
+    #main-view [data-testid="entity-header"] > div:empty:not([style]) { background-image: linear-gradient(#0000, #00000080) !important; }
+    #main-view div[style*="background-color"]:empty:not([data-testid="entity-header"] *) { background-image: linear-gradient(#00000080, var(--sb-bg)) !important; }
+    /* Card grids: two aligned columns on the page margin. */
+    /* Spotify counts columns from the container width, so the container keeps its size and the cards carry the margin. */
+    #main-view main > section:not(#searchPage) [data-testid="grid-container"] > [data-encore-id="card"], #main-view main > section:not(#searchPage) [data-testid="grid-container"] > div > [data-encore-id="card"] { --box-padding: 0px !important; padding: 0 2px 0 12px !important; width: 100% !important; box-sizing: border-box; }
+    #main-view main > section:not(#searchPage) [data-testid="grid-container"] > [data-encore-id="card"]:nth-child(even), #main-view main > section:not(#searchPage) [data-testid="grid-container"] > div:nth-child(even) > [data-encore-id="card"] { padding: 0 12px 0 2px !important; }
+    #main-view [data-testid="entity-header"] h1 { white-space: normal !important; overflow-wrap: break-word; }
+    #main-view [data-testid="carousel-scroller"]:has([data-testid="concert-card"]) [role="grid"] { padding-inline: 0 !important; }
+    #main-view a[data-testid="concert-card"] { padding: 0 !important; width: 100% !important; }
+    #main-view [data-testid="settings-page"] { padding: calc(64px + var(--sb-safe-t)) 16px 32px !important; }
+    /* A thumb cannot aim at an artist name inside a card: the whole card is the target. */
+    #main-view [data-encore-id="card"] :is([data-encore-id="cardSubtitle"], [id^="card-subtitle"]) a { pointer-events: none; }
+
+    /* Touch only: no keyboard hints, no highlight left behind after a tap, no text selection on things you hold. */
+    [data-tippy-root]:has(kbd) { display: none !important; }
+    #main-view [data-testid="tracklist-row"]:not(:active) { background-color: transparent !important; }
+    #main-view :is([data-testid="tracklist-row"], [data-encore-id="card"], [data-encore-id="chip"]), #Desktop_LeftSidebar_Id [role="gridcell"], #context-menu, #Desktop_PanelContainer_Id li { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    [data-sb-t="1"] { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; }
+    dialog[open] button:not([role="switch"]), [role="dialog"][aria-modal="true"]:not(#onetrust-consent-sdk *) button:not([role="switch"]) { min-height: 44px; }
+    dialog[open] button:has(> svg:only-child), #Desktop_PanelContainer_Id button:has(> svg:only-child) { min-width: 44px !important; min-height: 44px !important; }
+    [data-tippy-root]:not(:has(> #context-menu)) { max-width: calc(100vw - 16px) !important; }
+
     /* Spotify's context menus become bottom sheets */
-    [data-tippy-root]:has(> #context-menu) { position: fixed !important; inset: auto 0 0 0 !important; transform: none !important; width: 100% !important; max-width: none !important; z-index: 120 !important; }
-    [data-tippy-root]:has(> #context-menu)::before { content: ""; position: fixed; inset: 0; background: #000a; animation: sb-fade .18s ease; }
-    #context-menu { position: relative; width: 100% !important; max-width: none !important; animation: sb-up .26s var(--sb-ease); }
-    #context-menu > [role="menu"] { width: 100% !important; max-width: none !important; max-height: 74dvh !important; overflow: hidden auto !important; box-sizing: border-box; margin: 0 !important; border: 0 !important;
-      border-radius: 18px 18px 0 0 !important; padding: 22px 8px calc(16px + var(--sb-safe-b)) !important; background: var(--spice-card, #282828) !important; box-shadow: none !important; }
-    #context-menu > [role="menu"]::before { content: ""; position: absolute; top: 9px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 4px; background: #ffffff4d; }
+    [data-tippy-root]:has(> #context-menu) { position: fixed !important; inset: auto 0 0 0 !important; transform: none !important; width: 100% !important; max-width: none !important; z-index: 120 !important; border: 0 !important; border-radius: 0 !important; background: none !important; }
+    [data-tippy-root]:has(> #context-menu)::before { content: ""; position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; backdrop-filter: none; background: #000a; animation: sb-fade .18s ease; }
+    #context-menu { position: relative; width: 100% !important; max-width: none !important; border: 0 !important; background: none !important; box-shadow: none !important; backdrop-filter: none !important; animation: sb-up .26s var(--sb-ease); }
+    /* The profile menu keeps its list one level deeper than the others. */
+    #context-menu > div:not([role]):not([data-tippy-root]) { width: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+    html body #context-menu > [role="menu"], html body #context-menu > div:not([data-tippy-root]) > [role="menu"] { width: 100% !important; max-width: none !important; max-height: 74dvh !important; overflow: hidden auto !important; box-sizing: border-box; margin: 0 !important; border: 0 !important;
+      border-radius: 18px 18px 0 0 !important; padding: 22px 8px calc(16px + var(--sb-safe-b)) !important; background: var(--sb-raise) !important; box-shadow: none !important; backdrop-filter: none !important; }
+    #context-menu > [role="menu"]::before, #context-menu > div:not([data-tippy-root]) > [role="menu"]::before { content: ""; position: absolute; top: 9px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 4px; background: #ffffff4d; }
+    #context-menu [role="menu"] :is(ul, section, [role="group"]) { width: 100% !important; max-width: none !important; height: auto !important; max-height: none !important; margin-inline: 0 !important; box-sizing: border-box; }
+    #context-menu [role="menuitem"]:has(> * > div) { height: auto !important; max-height: none !important; white-space: normal !important; }
+    #context-menu [role="menuitem"][aria-disabled="true"] { opacity: .72 !important; }
     #context-menu [role="menuitem"], #context-menu [role="menuitemcheckbox"] { min-height: 50px !important; padding-inline: 12px !important; border-radius: 8px; }
     #context-menu [role="menuitem"] span { font-size: 15.5px !important; line-height: 20px !important; }
     /* Submenus slide over the first sheet instead of opening sideways off the screen. */
@@ -422,14 +551,15 @@
     #onetrust-banner-sdk { width: 100% !important; max-width: 100% !important; left: 0 !important; right: 0 !important; max-height: 70dvh !important; overflow: auto !important; background: var(--spice-card, #282828) !important; border: 0 !important; border-radius: 18px 18px 0 0 !important; }
     #onetrust-banner-sdk :is(h2, h3, p, div, a, span) { color: var(--sb-text) !important; }
     #onetrust-banner-sdk button { border-radius: 999px !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 14px !important; min-height: 48px !important; }
-    #onetrust-banner-sdk :is(#onetrust-accept-btn-handler, #onetrust-reject-all-handler) { background: var(--sb-text) !important; border-color: transparent !important; color: var(--sb-bg) !important; }
+    html body #onetrust-consent-sdk #onetrust-banner-sdk button:is(#onetrust-accept-btn-handler, #onetrust-reject-all-handler) { background: var(--sb-text) !important; border-color: transparent !important; color: var(--sb-bg) !important; }
     #onetrust-banner-sdk .ot-link-btn, #onetrust-banner-sdk #onetrust-pc-btn-handler { color: var(--sb-text) !important; background: none !important; }
     body:not(.sb-has-track) #sb-nav::before { display: none; }
     [data-testid="signup-bar"] { align-items: center; gap: 12px; padding: 12px 16px !important; background: var(--sb-raise) !important; }
     [data-testid="signup-bar"] p { color: var(--sb-text) !important; }
     [data-testid="signup-bar"] > div:first-child { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
     [data-testid="signup-bar"] > div:first-child p { font-size: 12px !important; line-height: 1.3 !important; margin: 0; }
-    [data-testid="signup-bar"] > div:first-child p:first-child { font-size: 11px !important; font-weight: 700; }
+    [data-testid="signup-bar"] > div:first-child p:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    [data-testid="signup-bar"] > div:first-child p:first-child { font-size: 12px !important; font-weight: 700; }
     [data-testid="signup-bar"] button > span { flex: none !important; padding: 8px 14px !important; font-size: 14px !important; white-space: nowrap; }
     [data-testid="now-playing-bar"]:has([data-testid="signup-bar"]) > :not([data-testid="signup-bar"]):not(:has([data-testid="signup-bar"])) { display: none !important; }
     [data-testid="global-nav-bar"] [id^="tippy-"], div[id^="tippy-"]:has([data-testid="hover-or-focus-tooltip"]) { display: none !important; }
@@ -499,7 +629,6 @@
     #sb-np .sb-ctl button:is([data-a=prev], [data-a=next]) svg { width: 34px; height: 34px; }
     #sb-np .sb-ctl button.sb-play { width: 66px; height: 66px; border-radius: 50%; background: #fff; color: #000; box-shadow: 0 6px 18px rgba(0,0,0,.32); }
     #sb-np .sb-ctl button.sb-play svg { width: 32px; height: 32px; }
-    #sb-np .sb-ctl button.sb-play[data-p="false"] svg { transform: translateX(1.5px); }
     #sb-np .sb-bot { display: flex; align-items: center; gap: 2px; margin: 10px -8px 0; }
     #sb-np .sb-bot button { width: 46px; height: 46px; flex: none; }
     #sb-np .sb-bot button[data-a=connect] { width: auto; min-width: 44px; max-width: 44vw; padding: 0 8px; gap: 6px; border-radius: 999px; }
@@ -651,6 +780,31 @@
 
   var latestBundle = null;
   var enabledExts = {};
+  // Some themes redefine the palette from their CSS with a transparent window or text that is too faint for a phone.
+  // Reads the colours that finally apply and corrects only the ones that would not be legible.
+  function fixThemeColors() {
+    var root = document.documentElement, names = ['--spice-main', '--spice-text', '--spice-subtext'];
+    if (!document.body) return;
+    names.concat('--spice-rgb-text', '--spice-rgb-subtext').forEach(function (n) { root.style.removeProperty(n); });
+    var probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+    var read = function (n) {
+      probe.style.color = '#010203'; probe.style.color = 'var(' + n + ', #010203)';
+      var m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(getComputedStyle(probe).color), raw = getComputedStyle(document.body).getPropertyValue(n).trim();
+      return m && raw && raw !== 'none' && (m[4] === undefined || +m[4] > 0.5) ? [+m[1], +m[2], +m[3]] : null;
+    };
+    var lum = function (c) { var l = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    var ratio = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    var towards = function (c, to, bg) { for (var i = 0; i <= 20; i++) { var o = c.map(function (v, k) { return Math.round(v + (to[k] - v) * i / 20); }); if (ratio(o, bg) >= 4.6) return o; } return to; };
+    var put = function (n, c) { root.style.setProperty(n, 'rgb(' + c.join(',') + ')', 'important'); };
+    var main = read(names[0]), text = read(names[1]), sub = read(names[2]);
+    probe.remove();
+    if (!text) return;
+    if (!main) { main = lum(text) < 0.2 ? [243, 243, 243] : [18, 18, 18]; put(names[0], main); }
+    var end = lum(main) > 0.18 ? [0, 0, 0] : [255, 255, 255];
+    if (ratio(text, main) < 4.5) { text = towards(text, end, main); put(names[1], text); root.style.setProperty('--spice-rgb-text', text.join(','), 'important'); }
+    if (sub && ratio(sub, main) < 4.5) { sub = towards(sub, ratio(text, main) >= 4.6 ? text : end, main); put(names[2], sub); root.style.setProperty('--spice-rgb-subtext', sub.join(','), 'important'); }
+  }
+
   function applySpicetifyBundle(bundle) {
     if (!bundle || location.hostname !== 'open.spotify.com') return;
     latestBundle = bundle;
@@ -667,6 +821,7 @@
       }
       if (st._css !== bundle.css) { st._css = bundle.css; st.textContent = compileHas(bundle.css); }
     }
+    fixThemeColors();
     applySnippetClasses();
     if (typeof bundle.speed === 'number') SL.speed = bundle.speed;
     window.postMessage({ sb: 'sb1', spiceBundle: bundle }, '*');
@@ -677,7 +832,7 @@
   function solid(d) { return '<svg viewBox="0 0 24 24" style="fill:currentColor"><path fill-rule="evenodd" d="' + d + '"/></svg>'; }
   var REPEAT = 'M17 3.5l3 3-3 3M20 6.5H8a4 4 0 0 0-4 4v1M7 20.5l-3-3 3-3M4 17.5h12a4 4 0 0 0 4-4v-1';
   var IC = {
-    play: solid('M8 5.14v13.72a.5.5 0 0 0 .76.43l11.1-6.86a.5.5 0 0 0 0-.86L8.76 4.71A.5.5 0 0 0 8 5.14z'),
+    play: solid('M6.8 5.14v13.72a.5.5 0 0 0 .76.43l11.1-6.86a.5.5 0 0 0 0-.86L7.56 4.71A.5.5 0 0 0 6.8 5.14z'),
     pause: solid('M7 5h2.6a.8.8 0 0 1 .8.8v12.4a.8.8 0 0 1-.8.8H7a.8.8 0 0 1-.8-.8V5.8A.8.8 0 0 1 7 5zM14.4 5H17a.8.8 0 0 1 .8.8v12.4a.8.8 0 0 1-.8.8h-2.6a.8.8 0 0 1-.8-.8V5.8a.8.8 0 0 1 .8-.8z'),
     prev: solid('M6 5.5h2.2v5.6l9.1-5.5a.5.5 0 0 1 .7.45v11.9a.5.5 0 0 1-.7.45l-9.1-5.5v5.6H6z'),
     next: solid('M18 5.5h-2.2v5.6L6.7 5.6a.5.5 0 0 0-.7.45v11.9a.5.5 0 0 0 .7.45l9.1-5.5v5.6H18z'),
@@ -1195,7 +1350,8 @@
       setTimeout(report, 200);
     }, 150);
   }
-  function overlayOpen() { var c = document.body.classList; return pluginOverlay || !!q1('#context-menu') || !!spotifyDialog() || !!q1('.sb-sheet.open') || c.contains('sb-np-open') || c.contains('sb-panel') || c.contains('sb-lyrics') || c.contains('sb-lib'); }
+  function overlayOpen() { var c = document.body.classList; return pluginOverlay || !!q1('#context-menu') || !!spotifyDialog() || !!q1('.sb-sheet.open') || c.contains('sb-np-open') || c.contains('sb-panel') || c.contains('sb-lyrics') || c.contains('sb-lib') || !!watchFeed(); }
+  function watchFeed() { return q1('[data-testid="watch-feed-view"]'); }
 
   var colAct = null, spLast = null, spAt = 0;
   window.addEventListener('message', function (e) {
@@ -1417,6 +1573,8 @@
     }
     setVar('--sb-page', page);
     if (cl.contains('sb-np-open')) top = hex(bs.getPropertyValue('--sb-tint')); else if (cl.contains('sb-lib') || cl.contains('sb-panel') || cl.contains('sb-lyrics')) top = '';
+    var feed = watchFeed();
+    if (feed) top = hex(getComputedStyle(feed).backgroundColor) || '#000000';
     if (q1('.sb-sheet.open') || q1('#context-menu') || spotifyDialog()) {
       // Dim the status bar with the rest of the screen while a sheet is up.
       var full = top || hex(getComputedStyle(document.body).getPropertyValue('--spice-main')) || '#121212';
@@ -1462,6 +1620,8 @@
     if (dlg) { closeDialog(dlg); return; }
     var menu = q1('#context-menu [role="menu"]');
     if (menu) { menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true })); setTimeout(report, 250); return; }
+    var feed = watchFeed();
+    if (feed) { var fx = q1('[data-testid="watch-feed-close-button"]', feed); if (fx) fx.click(); setTimeout(report, 250); return; }
     var openSheet = q1('.sb-sheet.open');
     if (openSheet) { openSheet.classList.remove('open'); report(); return; }
     if (document.body.classList.contains('sb-np-open')) { document.body.classList.remove('sb-np-open'); }
@@ -1492,6 +1652,53 @@
     if (play) play.click();
     else row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
   }, true);
+
+  // Holding a card or a row must open its menu, not start a desktop drag.
+  document.addEventListener('dragstart', function (e) {
+    if (!e.isTrusted || !e.target.closest || !e.target.closest('#main-view, #Desktop_LeftSidebar_Id, #Desktop_PanelContainer_Id')) return;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+
+  // Spotify's menus and dialogs follow the finger down like the app's own sheets.
+  var pull = null;
+  document.addEventListener('touchstart', function (e) {
+    var box = e.touches.length === 1 && e.target.closest && e.target.closest('#context-menu [role="menu"], dialog[open]');
+    pull = null;
+    if (!box || e.target.closest('input, textarea, [role="slider"]')) return;
+    for (var n = e.target; n && n !== box.parentElement; n = n.parentElement) if (n.scrollTop > 0) return;
+    pull = { box: box, x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, on: false };
+    // Only this box listens actively, so the rest of the page keeps scrolling off the main thread.
+    if (!box.__sbPull) { box.__sbPull = true; box.addEventListener('touchmove', movePull, { passive: false }); }
+  }, { passive: true });
+  function movePull(e) {
+    if (!pull) return;
+    var dy = e.touches[0].clientY - pull.y, dx = Math.abs(e.touches[0].clientX - pull.x);
+    if (!pull.on) { if (dy <= dx) { if (Math.max(Math.abs(dy), dx) >= 10) pull = null; return; } if (e.cancelable) e.preventDefault(); if (dy < 10) return; pull.on = true; }
+    if (e.cancelable) e.preventDefault();
+    pull.dy = Math.max(0, dy);
+    pull.box.style.transition = 'none'; pull.box.style.transform = 'translateY(' + pull.dy + 'px)';
+  }
+  function endPull(e) {
+    var g = pull; pull = null;
+    if (!g || !g.on) return;
+    g.box.style.transition = ''; g.box.style.transform = '';
+    if (e.type === 'touchend' && g.dy > Math.min(140, g.box.offsetHeight / 4)) { haptic(); closeTop(); }
+  }
+  document.addEventListener('touchend', endPull, { passive: true });
+  document.addEventListener('touchcancel', endPull, { passive: true });
+
+  // Controls Spotify only shows under a mouse pointer (remove from queue, row menus) stay visible.
+  function showHoverControls() {
+    [].forEach.call(document.querySelectorAll('#Desktop_PanelContainer_Id button:not([data-sb-t]), dialog[open] button:not([data-sb-t])'), function (b) {
+      if (!b.getClientRects().length) return;
+      b.dataset.sbT = '0';
+      if (/^(reproducir|pausar|play|pause)/i.test(b.getAttribute('aria-label') || '') || b.dataset.testid === 'play-button') return;
+      for (var n = b, i = 0; n && i < 4; n = n.parentElement, i++) {
+        var c = getComputedStyle(n);
+        if (c.opacity === '0' || c.visibility === 'hidden') { n.dataset.sbT = '1'; break; }
+      }
+    });
+  }
 
   // Mini player: swipe sideways to change track, swipe up to expand.
   var mini = null;
@@ -1583,15 +1790,22 @@
   }
 
   // Playlists, albums and artists opened on this phone, newest first.
-  function recents() { try { return JSON.parse(localStorage.getItem('sbRecent')) || []; } catch (e) { return []; } }
+  function recents() {
+    try {
+      var list = JSON.parse(localStorage.getItem('sbRecent')) || [];
+      return list.filter(function (x, i) { return !list.slice(i + 1).some(function (y) { return y.t === x.t && y.i === x.i; }); });
+    } catch (e) { return []; }
+  }
   var seenPath = '';
   function syncRecents() {
     var p = location.pathname.replace(/^\/intl-[a-z-]+/, ''), cl = document.body.classList;
     if (cl.contains('sb-r-sub') && p !== seenPath && /^\/(playlist|album|artist|show)\/\w+$/.test(p)) {
       var h = q1('#main-view [data-testid="entity-header"]'), n = h && q1('[data-testid="entityTitle"] h1', h), im = h && q1('button img, [data-testid="entity-image"]', h);
-      var bg = /^\/artist/.test(p) && q1('#main-view [data-testid="background-image"]');
+      var bg = (!im || /^\/artist/.test(p)) && q1('#main-view [data-testid="background-image"]');
       var src = bg ? (/url\("?([^")]+)/.exec(bg.style.backgroundImage) || [])[1] : im && im.src;
-      if (n && n.textContent.trim() && /^https:/.test(src || '')) {
+      // Right after navigating, the header may still belong to the page before.
+      var stale = n && recents().some(function (x) { return x.p !== p && x.t === n.textContent.trim() && x.i === src; });
+      if (n && !stale && n.textContent.trim() && /^https:/.test(src || '')) {
         seenPath = p;
         try { localStorage.setItem('sbRecent', JSON.stringify([{ p: p, t: n.textContent.trim(), i: src }].concat(recents().filter(function (x) { return x.p !== p; })).slice(0, 8))); } catch (e) {}
       }
@@ -1656,6 +1870,8 @@
 
   function cleanBrowserUi() {
     if (!document.body) return;
+    showHoverControls();
+    document.body.classList.toggle('sb-feed', !!watchFeed());
     var dev = SL.deviceName;
     if (dev) {
       [].forEach.call(document.querySelectorAll('#Desktop_PanelContainer_Id, [data-testid="now-playing-bar"], [data-testid*="connect" i], [data-testid*="device" i]'), function (el) {
@@ -1721,6 +1937,7 @@
     try {
       // Lists recycle rows inside #main-view all the time while scrolling; prompts never show up there.
       new MutationObserver(function (list) {
+        if (document.body.classList.contains('sb-feed') && !watchFeed()) { document.body.classList.remove('sb-feed'); report(); }
         if (cleanTimer || document.hidden) return;
         for (var i = 0; i < list.length; i++) {
           var n = list[i].target;

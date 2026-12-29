@@ -48,6 +48,12 @@ private struct SpicetifyWKWebView: UIViewRepresentable {
     let theme: SpicetifyTheme
     let targetURL: String
 
+    final class Coordinator {
+        var requested = ""
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> WKWebView {
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(
@@ -62,15 +68,14 @@ private struct SpicetifyWKWebView: UIViewRepresentable {
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
         wv.backgroundColor = UIColor(theme.mainColor)
-        if let url = URL(string: targetURL) {
-            wv.load(URLRequest(url: url))
-        }
         return wv
     }
 
     func updateUIView(_ wv: WKWebView, context: Context) {
         wv.evaluateJavaScript(buildThemeScript(theme), completionHandler: nil)
-        if let url = URL(string: targetURL), wv.url?.absoluteString != targetURL {
+        // Only when the button asks for another page: re-rendering must not undo the user's navigation.
+        if context.coordinator.requested != targetURL, let url = URL(string: targetURL) {
+            context.coordinator.requested = targetURL
             wv.load(URLRequest(url: url))
         }
     }

@@ -135,6 +135,14 @@
     gqlDefs[name] = { name, operation, sha256Hash, value: null };
     (operation === 'query' ? gqlQueryDefs : gqlMutDefs)[name] = gqlDefs[name];
   }
+  function defaultVariable(name, type, vars) {
+    if (/^Boolean/.test(type)) return false;
+    if (/^Int/.test(type)) return /offset/i.test(name) ? 0 : 20;
+    if (name === 'locale') return '';
+    if (/^\[/.test(type)) { const list = Object.values(vars).find(Array.isArray); return list || (typeof vars.uri === 'string' ? [vars.uri] : undefined); }
+    if (name === 'uri' && typeof vars.uris === 'string') return vars.uris;
+    return undefined;
+  }
   function harvestSource(src) { for (const m of src.matchAll(GQL_RE)) addDef(m[1], m[2], m[3]); }
   function scanLoadedModules() {
     for (const req of chunkRequires()) {
@@ -743,6 +751,7 @@
   // Desktop plugins talk to the client through `sp://` routes. Each one is answered from the web client's own
   // Platform APIs (whole lists, no Web API quota) and falls back to the public Web API. `wg://` and `hm://` are
   // the same HTTPS services the web player calls. Ad, subscription and DRM routes are not provided.
+  const USES_CLOSED = /sp:\/\/(?:ads|product-state)\/|\bAdManagers\b|\bproductStateApi\b|_product_state\b/;
   const CLOSED_ROUTES = /^(ads|product-state|login|storage-resolve|audio-license|melody|playplay)$/i;
   const API = 'https://api.spotify.com/v1/';
   const papi = name => (Spicetify.Platform || {})[name];
@@ -1115,7 +1124,7 @@
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.5.0-gecko'
+      extensions: [], custom_apps: [], version: '3.6.0-gecko'
     },
     fetch: (url, opts) => origFetch(url, opts),
     ReactRouter: {
@@ -1139,14 +1148,30 @@
         if (!query) throw new Error('Consulta GraphQL desconocida: ' + def);
         const load = Spicetify.Platform && Spicetify.Platform.GraphQLLoader;
         if (typeof load !== 'function') throw new Error('Spotify no ha cargado GraphQL');
-        return load(query, vars || {}, ctx || {});
+        // Plugins written for another client version may miss variables that the current query requires.
+        const filled = Object.assign({}, vars);
+        for (let tries = 0; ; tries++) {
+          try {
+            const res = await load(query, filled, ctx || {});
+            // The web client renamed the album track list; plugins still read the desktop name.
+            const album = res && res.data && res.data.albumUnion;
+            if (album && !album.tracks && album.tracksV2) attempt(() => Object.defineProperty(album, 'tracks', { value: album.tracksV2, configurable: true }));
+            return res;
+          } catch (e) {
+            const errors = attempt(() => e.response.body.errors, null) || [];
+            const missing = tries < 4 ? errors.map(x => /missing variable `\$(\w+)`.*type `([^`]+)`/.exec(x.message || '')).filter(x => x && !(x[1] in filled)) : [];
+            const known = missing.map(x => [x[1], defaultVariable(x[1], x[2], filled)]).filter(x => x[1] !== undefined);
+            if (!known.length) throw e;
+            known.forEach(x => { filled[x[0]] = x[1]; });
+          }
+        }
       }
     },
     ReactComponent: reactComponents(),
     ReactHook: { DragHandler: () => () => {}, useExtractedColor: (_uri, fallback) => fallback || '#1DB954' },
     ReactFlipToolkit: { Flipper: p => (p && p.children) || null, Flipped: p => (p && p.children) || null, spring: () => {} },
     expFeatureOverride: x => x,
-    Tippy: () => ({ setContent() {}, setProps() {}, destroy() {}, hide() {}, show() {}, enable() {}, disable() {} }), TippyProps: {},
+    Tippy: () => ({ setContent() {}, setProps() {}, destroy() {}, hide() {}, show() {}, enable() {}, disable() {} }), TippyProps: { delay: 0, arrow: false, onMount() {}, onHide() {}, render: null },
     SVGIcons: {
       play: icon('M3 1.7v12.6a.7.7 0 0 0 1.05.6l10.9-6.3a.7.7 0 0 0 0-1.2L4.05 1.1A.7.7 0 0 0 3 1.7z'), pause: icon('M3 2h3.5v12H3zM9.5 2H13v12H9.5z'),
       check: icon('M15.5 2.5a.75.75 0 0 1 0 1.06L4.9 14.15.47 9.72a.75.75 0 0 1 1.06-1.06l3.38 3.37L14.47 2.5a.75.75 0 0 1 1.03 0z'),
@@ -1324,7 +1349,11 @@
       if (!ext || !ext.id || !ext.code || executed.has(ext.id) || (!ext.builtin && !platformReady)) return;
       executed.add(ext.id);
       if (ext.builtin) return runCode(ext.name, ext.code, ext.id, false);
-      const go = () => runCode(ext.name, ext.code, ext.id, true);
+      const go = () => {
+        runCode(ext.name, ext.code, ext.id, true);
+        const now = pluginStatuses.get(ext.id);
+        if (now && now.status === 'ok' && USES_CLOSED.test(ext.code)) pluginStatuses.set(ext.id, { name: ext.name, status: 'desktop-only', detail: 'Usa funciones de anuncios o suscripción que Rustify no ofrece' });
+      };
       startDesktopDom();
       if (/GraphQL/.test(ext.code)) Promise.race([loadGraphQL(), new Promise(ok => setTimeout(ok, 6000))]).then(go);
       else go();
@@ -1499,6 +1528,7 @@
       get _events() { return attempt(() => api.getEvents(), null); },
       get _queue() { return Spicetify.Queue; },
       get _state() { return Spicetify.Queue; },
+      get _queueState() { const q = attempt(() => api.getQueue(), null) || {}; return Object.assign({}, q, { current: q.current || null, queued: q.queued || [], nextUp: q.nextUp || [] }); },
       getQueue: () => api.getQueue(), addToQueue: (...a) => api.addToQueue(...a), removeFromQueue: (...a) => api.removeFromQueue(...a), clearQueue: (...a) => api.clearQueue(...a),
       insertIntoQueue: (...a) => api.insertIntoQueue(...a), reorderQueue: (...a) => api.reorderQueue(...a)
     };
@@ -1513,6 +1543,23 @@
     lend(api, '_volume', () => volume);
     lend(api, '_cosmos', () => CosmosAsync);
     lend(volume, '_isLocal', () => { const d = attempt(() => p.ConnectDevicesAPI.getActiveDevice(), null); return !d || !!d.isLocal; });
+    lend(p.PlatformData, 'os_name', () => 'android');
+    lend(p.UpdateAPI, '_updateUiClient', () => ({ updateTitlebarHeight: () => Promise.resolve(), setButtonsVisibility: () => Promise.resolve() }));
+    lend(p.ConnectAPI, 'state', () => { const s = attempt(() => p.ConnectAPI.getState(), null) || {}; return Object.assign({ activeDevice: (s.devices || []).find(d => d.isActive) || null }, s); });
+    if (!p.ContextualShuffleAPI) p.ContextualShuffleAPI = { setContextualShuffleMode: (_uri, mode) => Promise.resolve(api.setShuffle(!!mode)) };
+    // Desktop playlist edits, expressed with the add / remove / move calls of the web client.
+    const lists = p.PlaylistAPI;
+    const modify = async (uri, change) => {
+      const rows = (change.rows || []).map(r => (typeof r === 'string' ? { uid: r } : r));
+      const place = change.before != null ? { before: change.before } : change.after != null ? { after: change.after } : { after: 'end' };
+      ['before', 'after'].forEach(k => { if (place[k] && place[k] !== 'start' && place[k] !== 'end' && typeof place[k] === 'string') place[k] = { uid: place[k] }; });
+      if (change.operation === 'add') return lists.add(uri, change.uris || rows.map(r => r.uri), place);
+      if (change.operation === 'remove') return lists.remove(uri, rows);
+      if (change.operation === 'move') return lists.move(uri, rows, place);
+      throw new Error('Cambio de playlist no admitido: ' + change.operation);
+    };
+    lend(lists, 'applyModification', () => modify);
+    lend(lists, '_playlistServiceClient', () => ({ modify: x => modify(x.uri, x.request) }));
     lend(p.Session, 'accessToken', () => accessToken_());
     lend(p.AuthorizationAPI, 'getAccessToken', () => () => accessToken_());
   }

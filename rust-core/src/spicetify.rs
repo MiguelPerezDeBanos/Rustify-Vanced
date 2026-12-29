@@ -177,7 +177,7 @@ pub fn builtin_themes() -> Vec<SpicetifyTheme> {
     vec![
         SpicetifyTheme {
             id: "spotify_classic".into(),
-            name: "Spotify Classic".into(),
+            name: "Verde clásico".into(),
             author: "Spicetify".into(),
             tagline: "Oscuro original + verde Spotify".into(),
             main_hex: "#121212".into(),
@@ -373,7 +373,7 @@ pub fn builtin_themes() -> Vec<SpicetifyTheme> {
         },
         SpicetifyTheme {
             id: "cyberpunk_neon".into(),
-            name: "Cyberpunk 2077".into(),
+            name: "Neón cian".into(),
             author: "Spicetify Community".into(),
             tagline: "Cian eléctrico y magenta neón".into(),
             main_hex: "#0B0D17".into(),
@@ -762,6 +762,50 @@ fn normalize_hex(raw: &str) -> Option<String> {
     }
 }
 
+fn hex_rgb(hex: &str) -> Option<[f64; 3]> {
+    let h = hex.trim().trim_start_matches('#');
+    if h.len() < 6 || !h.is_ascii() {
+        return None;
+    }
+    let channel = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok().map(f64::from);
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+fn mix_rgb(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
+    [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+fn contrast_ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let luminance = |c: [f64; 3]| {
+        let l = c.map(|v| {
+            let v = v / 255.0;
+            if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        });
+        0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+    };
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// Desktop themes often dim secondary text below what is legible on a phone. Moves it towards the main text colour
+/// until it reaches 4.5:1 on every surface, including the raised one the mobile layout derives from them.
+fn readable_subtext(subtext: &str, text: &str, surfaces: &[&str]) -> String {
+    let (Some(from), Some(to)) = (hex_rgb(subtext), hex_rgb(text)) else {
+        return subtext.to_string();
+    };
+    let raised: Vec<[f64; 3]> = surfaces.iter().filter_map(|s| hex_rgb(s)).map(|s| mix_rgb(s, to, 0.09)).collect();
+    for step in 0..=20 {
+        let c = mix_rgb(from, to, f64::from(step) / 20.0);
+        if raised.iter().all(|s| contrast_ratio(c, *s) >= 4.5) {
+            if step == 0 {
+                return subtext.to_string();
+            }
+            return format!("#{:02X}{:02X}{:02X}", c[0].round() as u8, c[1].round() as u8, c[2].round() as u8);
+        }
+    }
+    text.to_string()
+}
+
 pub fn hex_to_rgb_csv(hex: &str) -> String {
     let norm = normalize_hex(hex).unwrap_or_else(|| "#1DB954".to_string());
     let h = norm.trim_start_matches('#');
@@ -984,7 +1028,8 @@ pub fn build_spicetify_css(cfg: &SpicetifyDesktopConfig) -> String {
     let rgb_card = hex_to_rgb_csv(&card);
     let rgb_accent = hex_to_rgb_csv(&accent);
     let rgb_text = hex_to_rgb_csv(&theme.text_hex);
-    let rgb_subtext = hex_to_rgb_csv(&theme.subtext_hex);
+    let subtext = readable_subtext(&theme.subtext_hex, &theme.text_hex, &[&main, &card]);
+    let rgb_subtext = hex_to_rgb_csv(&subtext);
     let radius = cfg.border_radius.min(28);
     let ui_scale = cfg.ui_scale.clamp(0.85, 1.15);
 
@@ -1007,6 +1052,7 @@ pub fn build_spicetify_css(cfg: &SpicetifyDesktopConfig) -> String {
     let mut css = format!(
         r#"
 :root, .encore-dark-theme, .encore-base-set {{
+  --spice-base: {main};
   --spice-main: {main};
   --spice-main-elevated: {card};
   --spice-sidebar: {sidebar};
@@ -1083,13 +1129,13 @@ html, body, #main-view, #Desktop_LeftSidebar_Id, body.sb-panel #main-view + div,
   border-radius: 8px !important;
 }}
 
-[role="menu"]:not(.sb-sheet > *):not(#context-menu > *), [data-testid="context-menu"]:not(#context-menu), [role="dialog"]:not(#onetrust-consent-sdk *):not(dialog[open]) {{
+[role="menu"]:not(.sb-sheet > *):not(#context-menu *), [data-testid="context-menu"]:not(#context-menu), [role="dialog"]:not(#onetrust-consent-sdk *):not(dialog[open]) {{
   background-color: var(--spice-card) !important;
   color: var(--spice-text) !important;
   border: 1px solid rgba(var(--spice-rgb-text), 0.1) !important;
   border-radius: calc(var(--spice-radius) + 4px) !important;
 }}
-#context-menu > [role="menu"], dialog[open] {{
+#context-menu [role="menu"], dialog[open] {{
   background-color: var(--spice-card) !important;
   color: var(--spice-text) !important;
   border: 0 !important;
@@ -1137,7 +1183,7 @@ html, body, #main-view, #Desktop_LeftSidebar_Id, body.sb-panel #main-view + div,
         card = card,
         accent = accent,
         text = theme.text_hex,
-        subtext = theme.subtext_hex,
+        subtext = subtext,
         rgb_main = rgb_main,
         rgb_sidebar = rgb_sidebar,
         rgb_card = rgb_card,
@@ -1289,6 +1335,16 @@ pub fn build_injection_js(cfg: &SpicetifyDesktopConfig) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dim_secondary_text_is_lifted_to_a_readable_contrast() {
+        let fixed = readable_subtext("#737373", "#FAFAFA", &["#0A0A0A", "#0A0A0A"]);
+        assert_ne!(fixed, "#737373");
+        let raised = mix_rgb(hex_rgb("#0A0A0A").unwrap(), hex_rgb("#FAFAFA").unwrap(), 0.09);
+        assert!(contrast_ratio(hex_rgb(&fixed).unwrap(), raised) >= 4.45);
+        assert_eq!(readable_subtext("#B3B3B3", "#FFFFFF", &["#121212", "#181818"]), "#B3B3B3");
+        assert_eq!(readable_subtext("nope", "#FFFFFF", &["#121212"]), "nope");
+    }
 
     #[test]
     fn parses_real_spicetify_color_ini() {
