@@ -923,11 +923,17 @@ private fun LazyListScope.updatePage(
             val found = info?.takeIf { it.updateAvailable }
             if (found == null) {
                 MainButton("Buscar actualización", busy = busy) {
-                    onConfigChanged(config.copy(githubRepo = repo.trim(), githubToken = token.trim()), false)
+                    val cleanRepo = repo.trim()
+                    val cleanToken = token.trim()
+                    val updatedCfg = config.copy(githubRepo = cleanRepo, githubToken = cleanToken)
+                    onConfigChanged(updatedCfg, false)
                     scope.launch {
                         busy = true
                         val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
-                        val res = withContext(Dispatchers.IO) { RustCore.checkUpdate(BuildConfig.VERSION_NAME, abi) }
+                        val res = withContext(Dispatchers.IO) {
+                            RustCore.saveSpicetifyConfig(updatedCfg)
+                            RustCore.checkUpdate(cleanRepo, BuildConfig.VERSION_NAME, abi, cleanToken)
+                        }
                         busy = false
                         res.onSuccess {
                             info = it

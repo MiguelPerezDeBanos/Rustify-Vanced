@@ -74,7 +74,7 @@ private struct MiniPlayerBar: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: AudioPlayerManager
     let track: Track
-    let onTap: () -> Unit
+    let onTap: () -> Void
 
     private var theme: SpicetifyTheme { library.activeTheme }
     private var progress: Double {

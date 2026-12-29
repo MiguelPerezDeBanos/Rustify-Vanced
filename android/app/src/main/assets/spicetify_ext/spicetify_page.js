@@ -30,29 +30,44 @@
     return null;
   }
 
-  // React & friends live in Spotify's bundle. The scan costs some ms, so it only runs the first time
-  // a plugin touches Spicetify.React / ReactDOM / ReactJSX.
-  const bundled = { tried: 0, React: undefined, ReactDOM: undefined, ReactJSX: undefined };
+  // React & friends live in Spotify's bundle. Scan all webpack/rspack chunks lazily per missing symbol.
+  const bundled = { React: undefined, ReactDOM: undefined, ReactJSX: undefined, triedAt: {} };
   function fromBundle(name) {
-    if (bundled[name] || !livePlatform || Date.now() - bundled.tried < 2000) return bundled[name];
-    bundled.tried = Date.now();
+    if (bundled[name] || !livePlatform) return bundled[name];
+    const now = Date.now();
+    if (bundled.triedAt[name] && now - bundled.triedAt[name] < 1500) return undefined;
+    bundled.triedAt[name] = now;
     attempt(() => {
-      const chunkKey = Object.keys(window).find(k => /^(webpackChunk|rspackChunk)/.test(k) && Array.isArray(window[k]));
-      let req = null;
-      window[chunkKey].push([[Symbol('rustify')], {}, r => { req = r; }]);
+      const chunkKeys = Object.keys(window).filter(k => /^(webpackChunk|rspackChunk)/.test(k) && Array.isArray(window[k]));
       const wanted = [
-        ['React', /\.useSyncExternalStore\s*=/, m => m.createElement && m.useState && m.version],
-        ['ReactDOM', /\.createPortal\s*=/, m => m.createPortal && m.createRoot],
-        ['ReactJSX', /\.jsxs\s*=/, m => m.jsx && m.jsxs]
+        ['React', /(useSyncExternalStore|useLayoutEffect|createElement)/, m => m && typeof m.createElement === 'function' && typeof m.useState === 'function' && typeof m.useEffect === 'function'],
+        ['ReactDOM', /(createPortal|createRoot|flushSync)/, m => m && typeof m.createPortal === 'function' && (typeof m.createRoot === 'function' || typeof m.render === 'function')],
+        ['ReactJSX', /(\.jsxs\s*=|exports\.jsxs)/, m => m && typeof m.jsx === 'function' && typeof m.jsxs === 'function']
       ];
-      for (const id in req.m) {
-        const src = Function.prototype.toString.call(req.m[id]);
-        for (const [key, pattern, valid] of wanted) {
-          if (bundled[key] || !pattern.test(src)) continue;
-          const mod = attempt(() => req(id));
-          if (mod && valid(mod)) bundled[key] = mod;
+      for (const chunkKey of chunkKeys) {
+        let req = null;
+        attempt(() => window[chunkKey].push([[Symbol('rustify')], {}, r => { req = r; }]));
+        if (!req || !req.m) continue;
+        // Check already-loaded module cache first (fastest and zero side effects)
+        if (req.c) {
+          for (const id in req.c) {
+            const exp = req.c[id] && req.c[id].exports;
+            if (!exp || (typeof exp !== 'object' && typeof exp !== 'function')) continue;
+            for (const [key, , valid] of wanted) {
+              if (!bundled[key] && valid(exp)) bundled[key] = exp;
+            }
+            if (bundled.React && bundled.ReactDOM && bundled.ReactJSX) return;
+          }
         }
-        if (bundled.React && bundled.ReactDOM && bundled.ReactJSX) break;
+        for (const id in req.m) {
+          const src = Function.prototype.toString.call(req.m[id]);
+          for (const [key, pattern, valid] of wanted) {
+            if (bundled[key] || !pattern.test(src)) continue;
+            const mod = attempt(() => req(id));
+            if (mod && valid(mod)) bundled[key] = mod;
+          }
+          if (bundled.React && bundled.ReactDOM && bundled.ReactJSX) return;
+        }
       }
     });
     return bundled[name];
@@ -192,6 +207,29 @@
     });
   }
 
+  function normalizePlayerData(s) {
+    if (!s || !s.item) return s;
+    const d = describe(s);
+    const it = s.item;
+    if (!it.metadata) it.metadata = {};
+    if (!it.metadata.title && d.title) it.metadata.title = d.title;
+    if (!it.metadata.artist_name && d.artist) it.metadata.artist_name = d.artist;
+    if (!it.metadata.album_title && d.albumName) it.metadata.album_title = d.albumName;
+    if (!it.metadata.album_uri && d.albumUri) it.metadata.album_uri = d.albumUri;
+    if (!it.metadata.artist_uri && d.artistUri) it.metadata.artist_uri = d.artistUri;
+    if (!it.metadata.image_url && d.cover) it.metadata.image_url = d.cover;
+    if (!it.metadata.image_xlarge_url && d.cover) it.metadata.image_xlarge_url = d.cover;
+    if (!it.metadata.duration && s.duration) it.metadata.duration = String(s.duration);
+    // Legacy desktop Spicetify extensions read Player.data.track and Player.data.is_paused
+    if (!('track' in s)) {
+      attempt(() => Object.defineProperty(s, 'track', { configurable: true, get: () => s.item }));
+    }
+    if (!('is_paused' in s)) {
+      attempt(() => Object.defineProperty(s, 'is_paused', { configurable: true, get: () => !!s.isPaused }));
+    }
+    return s;
+  }
+
   function onPlayerUpdate() {
     const s = pstate();
     const stalled = !!(s && s.isBuffering && !s.isPaused);
@@ -199,7 +237,7 @@
     if (stalled) bufTimer = setTimeout(() => setBuffering(true), 250);
     else setBuffering(false);
     if (!s || !s.item) return;
-    Spicetify.Player.data = s;
+    Spicetify.Player.data = normalizePlayerData(s);
     publish();
     if (s.item.uri && s.item.uri !== lastUri) {
       lastUri = s.item.uri;
@@ -308,13 +346,23 @@
     setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 260); }, ms || 2600);
   }
 
-  // ---------------------------------------------------------------- Plugin actions sheet
+  // ---------------------------------------------------------------- Plugin actions & diagnostics sheet
   // Desktop plugins hang their buttons on the profile menu, top bar, playbar and right-click menus.
   // A phone has no room for those, so every registered action is collected in one touch sheet.
 
+  const pluginStatuses = new Map();
+
+  function currentPageUri() {
+    const clean = location.pathname.replace(/^\/intl-[a-z-]+/, '').replace(/^\/+|\/+$/g, '');
+    const m = /^(playlist|album|artist|track|show|episode|user)\/([A-Za-z0-9]+)$/.exec(clean);
+    if (m) return 'spotify:' + m[1] + ':' + m[2];
+    if (clean === 'collection/tracks') return 'spotify:collection:tracks';
+    return '';
+  }
+
   const Snack = (function () {
     const groups = { playbar: [], topbar: [], menu: [], context: [] };
-    const titles = { playbar: 'Reproductor', topbar: 'Barra superior', menu: 'Menú', context: 'Esta canción' };
+    const titles = { playbar: 'Reproductor', topbar: 'Barra superior', menu: 'Menú', pageContext: 'Esta página', context: 'Esta canción' };
     let countTimer = 0;
 
     function iconNode(icon) {
@@ -324,37 +372,67 @@
       else if (/^\s*</.test(svg)) box.innerHTML = '<svg viewBox="0 0 16 16">' + svg + '</svg>';
       return box;
     }
-    const uris = () => [((pstate() || {}).item || {}).uri].filter(Boolean);
-    const applies = it => !it.shouldAdd || !!attempt(() => it.shouldAdd(uris(), [], undefined), false);
+    const trackUris = () => [((pstate() || {}).item || {}).uri].filter(Boolean);
+    const pageUris = () => [currentPageUri()].filter(Boolean);
+    const appliesFor = (it, u) => u.length > 0 && (!it.shouldAdd || !!attempt(() => it.shouldAdd(u, [], undefined), false));
 
-    function row(it) {
+    function row(it, ctxUris) {
       const b = el('button', { className: 'sp-row', type: 'button', disabled: !!it.disabled }, [
         iconNode(it.icon), el('span', { textContent: it.name || 'Plugin' })
       ]);
       if (typeof it.checked === 'boolean') { b.setAttribute('role', 'menuitemcheckbox'); b.setAttribute('aria-checked', String(it.checked)); }
       b.addEventListener('click', () => {
-        if (it.items) return open(it.name, [['', it.items]]);
+        if (it.items) return open(it.name, [['', it.items, ctxUris]]);
         closePopup('sp-actions');
-        try { it.run(it.element || b); } catch (e) { warn(it.name, e); showNotification((it.name || 'Plugin') + ': ' + e.message, true); }
+        try {
+          const res = it.run(it.element || b, ctxUris);
+          if (res && typeof res.catch === 'function') {
+            res.catch(e => { warn(it.name, e); showNotification((it.name || 'Plugin') + ': ' + (e && e.message ? e.message : e), true); });
+          }
+        } catch (e) { warn(it.name, e); showNotification((it.name || 'Plugin') + ': ' + e.message, true); }
       });
       return b;
     }
     function open(title, sections) {
       const body = el('div');
-      const list = sections || Object.keys(groups).map(k => [titles[k], groups[k].filter(it => k !== 'context' || applies(it))]);
-      list.filter(s => s[1].length).forEach(([name, items]) => {
+      const pUris = pageUris(), tUris = trackUris();
+      const pageItems = groups.context.filter(it => appliesFor(it, pUris));
+      const trackItems = groups.context.filter(it => appliesFor(it, tUris) && !pageItems.includes(it));
+      const list = sections || [
+        [titles.pageContext, pageItems, pUris],
+        [titles.context, trackItems, tUris],
+        [titles.playbar, groups.playbar, tUris],
+        [titles.topbar, groups.topbar, tUris],
+        [titles.menu, groups.menu, tUris]
+      ];
+      list.filter(s => s[1].length).forEach(([name, items, ctxUris]) => {
         if (name) body.append(el('h4', { textContent: name }));
-        items.forEach(it => body.append(row(it)));
+        items.forEach(it => body.append(row(it, ctxUris)));
       });
       if (!body.childElementCount) {
-        body.append(el('p', { textContent: 'Ningún plugin activo ha añadido botones todavía. Instala más desde Spicetify, pestaña Marketplace.' }));
+        body.append(el('p', { textContent: 'Ningún plugin activo ha añadido botones en esta pantalla todavía. Instala más desde Spicetify, pestaña Tienda.' }));
+      }
+      if (!sections && pluginStatuses.size) {
+        body.append(el('h4', { textContent: 'Estado de plugins externos' }));
+        pluginStatuses.forEach(st => {
+          const badge = st.status === 'ok' ? '✓ Activo' : st.status === 'desktop-only' ? '⚠ Solo escritorio' : '✕ Error';
+          const color = st.status === 'ok' ? 'var(--spice-accent,#1db954)' : st.status === 'desktop-only' ? '#FACC15' : '#FF7B7B';
+          const p = el('p', { style: 'margin:6px 0;font-size:13px' }, [
+            el('strong', { textContent: st.name + ' ' }),
+            el('span', { textContent: '· ' + badge, style: 'color:' + color + ';font-weight:700' }),
+            st.detail ? el('span', { textContent: ' — ' + st.detail, style: 'display:block;font-size:12px;opacity:.85;margin-top:2px' }) : null
+          ]);
+          body.append(p);
+        });
       }
       openPopup('sp-actions', title || 'Acciones de plugins', body);
     }
     function changed() {
       clearTimeout(countTimer);
       countTimer = setTimeout(() => {
-        send({ pluginActions: groups.playbar.length + groups.topbar.length + groups.menu.length + groups.context.filter(applies).length });
+        const pUris = pageUris(), tUris = trackUris();
+        const ctxCount = groups.context.filter(it => appliesFor(it, pUris) || appliesFor(it, tUris)).length;
+        send({ pluginActions: groups.playbar.length + groups.topbar.length + groups.menu.length + ctxCount });
       }, 60);
     }
     return {
@@ -410,7 +488,10 @@
     constructor(name, onClick, shouldAdd, icon, disabled) {
       this._it = {
         name, icon, disabled: !!disabled, shouldAdd: shouldAdd || (() => true),
-        run: () => onClick && onClick([((pstate() || {}).item || {}).uri].filter(Boolean), [], undefined)
+        run: (_el, ctxUris) => {
+          const u = (ctxUris && ctxUris.length) ? ctxUris : [currentPageUri() || (((pstate() || {}).item || {}).uri)].filter(Boolean);
+          return onClick && onClick(u, [], undefined);
+        }
       };
     }
     get name() { return this._it.name; } set name(v) { this._it.name = v; }
@@ -490,7 +571,15 @@
     return (st && ((st.token && st.token.accessToken) || st.accessToken)) || attempt(() => livePlatform.getSession().accessToken) || '';
   }
   async function cosmos(method, url, body, headers) {
-    if (!/^https:/.test(url)) throw new Error('Solo existe en el cliente de escritorio: ' + url);
+    if (!/^https:/.test(url)) {
+      const shortUrl = String(url || '').slice(0, 80);
+      pluginStatuses.set('__desktop_api:' + shortUrl, {
+        name: 'API de escritorio',
+        status: 'desktop-only',
+        detail: 'Un plugin solicitó ' + shortUrl + ' (solo existe en Spotify PC)'
+      });
+      throw new Error('Solo existe en el cliente de escritorio: ' + url);
+    }
     const u = new URL(url);
     const init = { method, headers: Object.assign({}, headers) };
     // The account token only ever goes to Spotify's own API hosts.
@@ -505,13 +594,32 @@
     }
     const r = await origFetch(u.toString(), init);
     if (!r.ok) return { code: r.status, error: r.statusText, message: 'Failed to fetch', stack: undefined };
+    if (r.status === 204) return {};
     const txt = await r.text();
     return attempt(() => JSON.parse(txt), txt);
   }
   const CosmosAsync = {
     get: (u, b, h) => cosmos('GET', u, b, h), post: (u, b, h) => cosmos('POST', u, b, h), put: (u, b, h) => cosmos('PUT', u, b, h),
-    del: (u, b, h) => cosmos('DELETE', u, b, h), patch: (u, b, h) => cosmos('PATCH', u, b, h)
+    del: (u, b, h) => cosmos('DELETE', u, b, h), patch: (u, b, h) => cosmos('PATCH', u, b, h), head: (u, b, h) => cosmos('HEAD', u, b, h),
+    resolve: (req) => cosmos((req && req.method) || 'GET', (req && req.uri) || '', req && req.body, req && req.headers),
+    sub: () => Promise.resolve({ unsubscribe() {} }),
+    postSub: () => Promise.resolve({ unsubscribe() {} })
   };
+
+  function copyText(text) {
+    const str = String(text == null ? '' : text);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(str).catch(() => copyFallback(str));
+    }
+    return Promise.resolve(copyFallback(str));
+  }
+  function copyFallback(str) {
+    const ta = el('textarea', { value: str, style: 'position:fixed;opacity:0;pointer-events:none' });
+    (document.body || document.documentElement).append(ta);
+    ta.select();
+    attempt(() => document.execCommand('copy'));
+    ta.remove();
+  }
 
   // ---------------------------------------------------------------- window.Spicetify
 
@@ -616,12 +724,30 @@
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.3.0-gecko'
+      extensions: [], custom_apps: [], version: '3.3.1-gecko'
+    },
+    fetch: (url, opts) => origFetch(url, opts),
+    ReactRouter: {
+      useLocation: () => (liveHistory && liveHistory.location) || { pathname: location.pathname, search: location.search, hash: location.hash },
+      useNavigate: () => (to) => { if (liveHistory) attempt(() => liveHistory.push(to)); },
+      useParams: () => ({}),
+      Link: p => Spicetify.React && Spicetify.React.createElement('a', { href: p.to, onClick: e => { e.preventDefault(); if (liveHistory) liveHistory.push(p.to); } }, p.children),
+      Route: () => null,
+      Routes: p => (p && p.children) || null
     },
     // Phones have no hardware shortcuts: accept registrations so plugins that add them keep loading.
     Keyboard: { KEYS: {}, registerShortcut() {}, registerIsolatedShortcut() {}, registerImportantShortcut() {}, _deregisterShortcut() {}, deregisterImportantShortcut() {}, changeShortcut() {} },
     Mousetrap: Object.assign(function () { return { bind() {}, unbind() {}, reset() {} }; }, { bind() {}, unbind() {}, reset() {}, trigger() {} }),
-    GraphQL: { Definitions: {}, QueryDefinitions: {}, MutationDefinitions: {}, Request: () => Promise.reject(new Error('GraphQL no está disponible en Rustify')) },
+    GraphQL: {
+      Definitions: {}, QueryDefinitions: {}, MutationDefinitions: {},
+      Request: (def, vars) => {
+        const client = Spicetify.Platform && (Spicetify.Platform.GraphQLClient || Spicetify.Platform.PartnerAPI);
+        if (client && typeof client.query === 'function' && def) {
+          return attempt(() => client.query(def, vars), Promise.reject(new Error('GraphQL query failed')));
+        }
+        return Promise.reject(new Error('Solo existe en el cliente de escritorio: GraphQL'));
+      }
+    },
     ReactComponent: reactComponents(), ReactHook: {}, ReactFlipToolkit: {}, expFeatureOverride: x => x,
     Tippy: () => ({ setContent() {}, setProps() {}, destroy() {}, hide() {}, show() {}, enable() {}, disable() {} }), TippyProps: {},
     SVGIcons: {
@@ -696,12 +822,31 @@
   let platformReady = false;
   let lastCustomJs = '';
 
-  function runCode(name, code) {
+  function recordPluginError(id, name, err) {
+    const msg = (err && err.message) ? String(err.message) : String(err || 'Error');
+    const isDesktopOnly = /solo existe en el cliente de escritorio|sp:\/\/|admanagers|graphql/i.test(msg);
+    if (id) {
+      pluginStatuses.set(id, {
+        name,
+        status: isDesktopOnly ? 'desktop-only' : 'error',
+        detail: isDesktopOnly ? 'Requiere API exclusiva de Spotify Escritorio' : msg.slice(0, 120)
+      });
+    }
+    warn(name, err);
+    if (!isDesktopOnly) showNotification(name + ': ' + msg, true, 4200);
+  }
+
+  function runCode(name, code, id, trackStatus) {
+    if (trackStatus && id) {
+      pluginStatuses.set(id, { name, status: 'ok', detail: '' });
+    }
     try {
-      new Function(code)();
+      const result = new Function(code)();
+      if (result && typeof result.catch === 'function') {
+        result.catch(e => recordPluginError(trackStatus ? id : null, name, e));
+      }
     } catch (e) {
-      warn(name, e);
-      showNotification(name + ': ' + e.message, true, 4200);
+      recordPluginError(trackStatus ? id : null, name, e);
     }
   }
   function runExtensions() {
@@ -710,12 +855,12 @@
       // Marketplace plugins expect a booted client; the built-in ones only need the shim above.
       if (!ext || !ext.id || !ext.code || executed.has(ext.id) || (!ext.builtin && !platformReady)) return;
       executed.add(ext.id);
-      runCode(ext.name, ext.code);
+      runCode(ext.name, ext.code, ext.id, !ext.builtin);
     });
     const js = (pendingBundle.custom_js || '').trim();
     if (platformReady && js && js !== lastCustomJs) {
       lastCustomJs = js;
-      runCode('custom.js', js);
+      runCode('custom.js', js, '__custom_js', true);
     }
   }
   function applyBundle(bundle) {
@@ -771,9 +916,12 @@
     p.Registry = reg;
     [...reg._map.keys()].forEach(k => {
       const name = k && k.description;
-      if (name && (name.endsWith('API') || name === 'History')) lazy(name, () => reg.resolve(k));
+      if (name && (name.endsWith('API') || name === 'History' || name === 'GraphQLClient')) lazy(name, () => reg.resolve(k));
     });
     Object.keys(p).forEach(k => { if (k.startsWith('get') && k.length > 3 && typeof p[k] === 'function') lazy(k.slice(3), () => p[k]()); });
+    if (!('ClipboardAPI' in p)) {
+      p.ClipboardAPI = { copy: copyText };
+    }
     return p;
   }
 
@@ -798,7 +946,7 @@
     livePlayer = p.PlayerAPI || null;
     livePlayback = p.PlaybackAPI || null;
     liveHistory = p.History || null;
-    if (liveHistory) attempt(() => liveHistory.listen(() => setTimeout(() => send({ route: true }), 0)));
+    if (liveHistory) attempt(() => liveHistory.listen((loc) => setTimeout(() => { send({ route: true }); emit('appchange', loc || liveHistory.location); Snack.refreshContext(); }, 0)));
     if (livePlayer) {
       // The signed-out player hides its state behind getState(); plugins read origin._state.
       if (!('_state' in livePlayer)) attempt(() => Object.defineProperty(livePlayer, '_state', { configurable: true, get: () => livePlayer.getState() }));

@@ -20,7 +20,7 @@ object RustCore {
     private external fun nativeInstallSpicetifyTheme(name: String, colorIniUrl: String, userCssUrl: String): String
     private external fun nativeMarketplaceBrowse(kind: String, query: String, page: Int): String
     private external fun nativeBuildSpicetifyJs(): String
-    private external fun nativeCheckUpdate(currentVersion: String, deviceAbi: String): String
+    private external fun nativeCheckUpdate(repo: String, currentVersion: String, deviceAbi: String, token: String): String
     private external fun nativeDownloadApk(downloadUrl: String, destPath: String, expectedSha256: String): String
 
     private fun parseEnvelope(raw: String): Result<Any?> {
@@ -60,8 +60,8 @@ object RustCore {
     fun buildSpicetifyBundleJson(): Result<JSONObject> =
         parseEnvelope(nativeBuildSpicetifyJs()).map { it as JSONObject }
 
-    fun checkUpdate(currentVersion: String, deviceAbi: String): Result<UpdateInfo> =
-        parseEnvelope(nativeCheckUpdate(currentVersion, deviceAbi)).map { UpdateInfo.fromJson(it as JSONObject) }
+    fun checkUpdate(repo: String, currentVersion: String, deviceAbi: String, token: String = ""): Result<UpdateInfo> =
+        parseEnvelope(nativeCheckUpdate(repo, currentVersion, deviceAbi, token)).map { UpdateInfo.fromJson(it as JSONObject) }
 
     fun downloadApk(downloadUrl: String, destPath: String, expectedSha256: String = ""): Result<String> =
         parseEnvelope(nativeDownloadApk(downloadUrl, destPath, expectedSha256)).map { it.toString() }

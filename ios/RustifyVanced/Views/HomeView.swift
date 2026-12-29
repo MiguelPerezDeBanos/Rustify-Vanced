@@ -3,7 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: AudioPlayerManager
-    let onOpenSpotifyWeb: () -> Unit
+    let onOpenSpotifyWeb: () -> Void
 
     @State private var selectedGenre = "Todo"
     @State private var trending: [Track] = []

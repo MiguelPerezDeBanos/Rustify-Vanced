@@ -166,26 +166,39 @@ pub extern "system" fn Java_com_rustify_app_bridge_RustCore_nativeBuildSpicetify
 pub extern "system" fn Java_com_rustify_app_bridge_RustCore_nativeCheckUpdate(
     mut env: JNIEnv,
     _class: JClass,
+    repo_override: JString,
     current_version: JString,
     device_abi: JString,
+    token_override: JString,
 ) -> jstring {
     let sp_cfg = storage::load_spicetify_desktop_config();
-    let repo = if !sp_cfg.github_repo.trim().is_empty() {
-        sp_cfg.github_repo
-    } else {
-        spicetify::DEFAULT_GITHUB_REPO.to_string()
-    };
     let out = match (
+        read_jstring(&mut env, repo_override),
         read_jstring(&mut env, current_version),
         read_jstring(&mut env, device_abi),
+        read_jstring(&mut env, token_override),
     ) {
-        (Ok(ver), Ok(abi)) => {
-            match updater::check_github_update(&repo, &ver, &abi, &sp_cfg.github_token) {
+        (Ok(repo_arg), Ok(ver), Ok(abi), Ok(tok_arg)) => {
+            let repo = if !repo_arg.trim().is_empty() {
+                repo_arg
+            } else if !sp_cfg.github_repo.trim().is_empty() {
+                sp_cfg.github_repo
+            } else {
+                spicetify::DEFAULT_GITHUB_REPO.to_string()
+            };
+            let token = if !tok_arg.trim().is_empty() {
+                tok_arg
+            } else {
+                sp_cfg.github_token
+            };
+            match updater::check_github_update(&repo, &ver, &abi, &token) {
                 Ok(info) => ApiResponse::ok(info),
                 Err(e) => ApiResponse::err(e),
             }
         }
-        (Err(e), _) | (_, Err(e)) => ApiResponse::err(e),
+        (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+            ApiResponse::err(e)
+        }
     };
     to_jstring(&mut env, out)
 }

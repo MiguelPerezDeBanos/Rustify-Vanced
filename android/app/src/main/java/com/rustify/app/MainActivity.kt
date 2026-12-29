@@ -594,7 +594,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
             val res = withContext(Dispatchers.IO) {
-                RustCore.checkUpdate(BuildConfig.VERSION_NAME, abi)
+                RustCore.checkUpdate(configState.githubRepo, BuildConfig.VERSION_NAME, abi, configState.githubToken)
             }
             res.onSuccess { info ->
                 if (info.updateAvailable) availableUpdateState = info
