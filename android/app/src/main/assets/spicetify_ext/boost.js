@@ -96,8 +96,8 @@
     #sb-nav svg { width: 23px; height: 23px; }
     #sb-nav button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     body.sb-compact-nav #sb-nav button span { display: none; }
-    body:has(input:not([type=range]):focus) { --sb-nav: 0px; }
-    body:has(input:not([type=range]):focus) #sb-nav { display: none; }
+    body.sb-typing { --sb-nav: 0px; }
+    body.sb-typing #sb-nav { display: none; }
     button, a, [role="button"], [role="gridcell"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     :is(button, a, input, [role="button"]):focus-visible { outline: 2px solid var(--spice-accent, #1db954) !important; outline-offset: 2px; }
     html, body, ${GRID} { min-width: 0 !important; max-width: 100vw !important; overflow-x: clip !important; }
@@ -193,8 +193,9 @@
     #main-view [data-testid="home-page"] > div > section { padding-inline: 16px !important; box-sizing: border-box; width: 100% !important; max-width: 100% !important; }
     #main-view [data-testid="home-page"] > div > section + section { margin-top: 0 !important; }
     /* Home filter chips ("Todo / Música / Podcasts") */
-    #main-view [data-testid="home-page"] [role="list"]:has([role="checkbox"], button) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; padding-inline: 16px !important; gap: 8px !important; }
+    #main-view [data-testid="home-page"] [role="list"]:is(:has([role="checkbox"]), :has([data-encore-id="chip"])) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; padding-inline: 16px !important; gap: 8px !important; }
     #main-view [data-testid="rich-title-row-shelf-header"] h2, #main-view [data-testid="rich-title-row-shelf-header"] h2 *, #main-view [data-testid="grid-container"] h2 { font-size: 20px !important; line-height: 24px !important; font-weight: 800 !important; letter-spacing: -.015em; color: var(--sb-text) !important; }
+    #main-view [data-testid="rich-title-row-shelf-header"] { min-height: 40px !important; }
     #main-view [data-testid="see-all-link"] span { font-size: 13px !important; font-weight: 600 !important; }
     #main-view [data-testid="component-shelf"] { min-height: 0 !important; --shelf-min-height: 0px !important; }
     /* Shelves: Spotify's own carousel wrapper bleeds -24px on the left, so 40px grid padding puts card #1 at exact x=16px. */
@@ -203,18 +204,28 @@
     #main-view [data-testid="carousel-scroller"] [role="row"] { width: 100% !important; min-width: 0 !important; }
     #main-view [data-testid="carousel-scroller"] [data-carousel-item] { width: 100% !important; min-width: 0 !important; padding-inline-end: 12px !important; box-sizing: border-box !important; }
     #main-view [data-testid="carousel-scroller"] [data-encore-id="card"] { --box-padding: 0px !important; padding: 4px 0 12px !important; width: 100% !important; box-sizing: border-box; }
-    #main-view [data-encore-id="card"] :is([aria-label="Explicit"], [title="Explicit"], [aria-label="Contenido explícito"], [title="Contenido explícito"]) { margin-inline-end: 6px; }
+    #main-view [data-encore-id="card"] [data-encore-id="tagIcon"] { margin-inline-end: 6px; }
     #main-view [data-encore-id="card"] { transition: transform .16s var(--sb-ease); background: none !important; }
     #main-view [data-encore-id="card"]:active { transform: scale(.965); }
     #main-view [data-encore-id="card"] [data-encore-id="cardTitle"], #main-view [data-encore-id="card"] [id^="card-title"] { font-size: 14px !important; line-height: 19px !important; font-weight: 600 !important; }
     #main-view [data-encore-id="card"] [data-encore-id="cardSubtitle"], #main-view [data-encore-id="card"] [id^="card-subtitle"], #main-view [data-encore-id="card"] [id^="card-subtitle"] * { font-size: 12px !important; line-height: 16px !important; }
     /* Search: aligned filter chips, compact stacked Top Result + Songs, and exact 16px-aligned 2-col Browse categories. */
     #searchPage [data-testid="carousel-scroller"] { margin-inline: 0 !important; padding-inline: 16px !important; scroll-padding-inline: 16px !important; box-sizing: border-box !important; }
-    #searchPage [role="list"]:has([role="checkbox"], a[href*="/search/"]) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; gap: 8px !important; }
+    #searchPage [role="list"]:is(:has([role="checkbox"]), :has(a[href*="/search/"])) { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none !important; gap: 8px !important; }
     #searchPage section:has([data-testid="herocard-click-handler"]),
     #searchPage [data-testid="grid-container"]:has([data-testid="herocard-click-handler"]) { display: flex !important; flex-direction: column !important; gap: 14px !important; grid-template-columns: minmax(0, 1fr) !important; }
     #searchPage section:has([data-testid="herocard-click-handler"]) > * { grid-column: 1 / -1 !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; }
+    /* Top result: one compact row, picture on the left. */
     #searchPage [data-testid="herocard-click-handler"] { min-height: 0 !important; }
+    #searchPage div:has(> div > [data-testid="herocard-click-handler"]) { height: auto !important; min-height: 0 !important; padding: 12px !important; border-radius: 10px !important; background: var(--sb-raise) !important; }
+    #searchPage div:has(> [data-testid="herocard-click-handler"]) { flex-direction: row !important; align-items: center !important; gap: 14px !important; height: auto !important; min-height: 0 !important; }
+    #searchPage div:has(> [data-testid="herocard-click-handler"]) > :has(> div > [data-testid="play-button"]) { position: static !important; margin-inline-start: auto !important; }
+    #searchPage div:has(> [data-testid="herocard-click-handler"]) > :nth-child(2) { flex: 1 1 0 !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; gap: 2px !important; }
+    #searchPage div:has(> [data-testid="herocard-click-handler"]) > :nth-child(2) > a > div { font-size: 20px !important; line-height: 1.2 !important; }
+    #searchPage section [data-encore-id="card"] { --box-padding: 0px !important; padding: 0 0 12px !important; }
+    #searchPage div:has(> [data-testid="herocard-click-handler"]) > :nth-child(2) > a { height: auto !important; min-height: 0 !important; }
+    #searchPage div:has(> [data-testid="herocard-click-handler"]) > :first-child { flex: none !important; box-sizing: border-box !important; width: 72px !important; height: 72px !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+    #searchPage div:has(> [data-testid="herocard-click-handler"]) img { width: 72px !important; height: 72px !important; }
     #searchPage [data-testid="browse-all-grid"], #searchPage section > [data-testid="grid-container"]:not(:has([data-testid="herocard-click-handler"])) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; margin-inline: 0 !important; padding: 0 !important; box-sizing: border-box !important; }
     #searchPage section > [data-testid="grid-container"] > [role="listitem"] { padding: 0 !important; min-width: 0 !important; }
     #searchPage section > [data-testid="grid-container"] a { transition: transform .16s var(--sb-ease); min-height: 92px; border-radius: 8px !important; }
@@ -239,9 +250,9 @@
     body.sb-clean-list [data-testid="entity-header"] > div > :has([data-testid="entityTitle"]) { width: 100% !important; height: auto !important; min-width: 0 !important; justify-content: flex-end !important; }
     body.sb-clean-list [data-testid="entity-header"] > div > :has([data-testid="entityTitle"]) { min-height: 300px !important; }
     body.sb-clean-list [data-testid="entity-header"] > div > :not(:empty) + :has([data-testid="entityTitle"]) { min-height: 0 !important; }
-    body.sb-clean-list [data-testid="entity-header"] > div:has([data-testid="entityTitle"]) > :not(:has([data-testid="entityTitle"])):has(img, svg) {
+    body.sb-clean-list [data-testid="entity-header"] > div:has([data-testid="entityTitle"]) > :not(:has([data-testid="entityTitle"])):not(:empty) {
       align-self: center !important; width: min(60vw, 248px) !important; height: min(60vw, 248px) !important; margin: calc(56px + var(--sb-safe-t)) 0 18px !important; flex: none !important; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
-    body.sb-clean-list [data-testid="entity-header"] > div:has([data-testid="entityTitle"]) > :not(:has([data-testid="entityTitle"])):has(img, svg) :is(div, img) { width: 100% !important; height: 100% !important; }
+    body.sb-clean-list [data-testid="entity-header"] > div:has([data-testid="entityTitle"]) > :not(:has([data-testid="entityTitle"])):not(:empty) :is(div, img) { width: 100% !important; height: 100% !important; }
     body.sb-clean-list [data-testid="entityTitle"] h1 { font-size: clamp(24px, 7vw, 30px) !important; line-height: 1.15 !important; font-weight: 800 !important; letter-spacing: -.02em; color: #fff !important; text-wrap: balance; overflow-wrap: break-word; }
     body.sb-clean-list [data-testid="entity-header"] div:has(> span > [data-testid="entityTitle"]) { display: flex !important; flex-direction: column !important; gap: 4px !important; }
     body.sb-clean-list [data-testid="entity-header"] span:has(+ span > [data-testid="entityTitle"]) { order: 1; color: #ffffffbd !important; font-size: 13px !important; }
@@ -252,7 +263,8 @@
     #main-view :is([data-testid="entity-header"] + div, [data-testid="entity-header"] + div > div)[style*="--background-base"]:empty { height: 140px !important; background: linear-gradient(color-mix(in srgb, var(--sb-page, var(--background-base)) 38%, var(--sb-bg)), var(--sb-bg)) !important; }
     #main-view [data-testid="topbar-content"] span { font-size: 16px !important; font-weight: 700 !important; color: #fff !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     body.sb-clean-list [data-testid="artist-page"] [data-testid="entityTitle"] h1 { font-size: clamp(32px, 10.5vw, 46px) !important; line-height: 1.05 !important; }
-    body.sb-clean-list [data-testid="action-bar"] { height: auto !important; padding-inline: 16px !important; }
+    body.sb-clean-list [data-testid="entity-header"] { padding-bottom: 0 !important; }
+    body.sb-clean-list [data-testid="action-bar"] { height: auto !important; padding: 0 16px !important; }
     body.sb-clean-list [data-testid="action-bar-row"] { flex-wrap: nowrap !important; gap: 16px !important; padding: 6px 0 10px !important; align-items: center; min-height: 60px; }
     body.sb-clean-list [data-testid="action-bar-row-trailing"] { display: none !important; }
     body.sb-clean-list [data-testid="action-bar-row"] > div:has(> [data-testid="play-button"]) { order: 10; padding: 0 !important; margin: 0 !important; flex: none !important; }
@@ -265,10 +277,11 @@
     body.sb-clean-list [data-testid="tracklist-row"] { grid-template-columns: minmax(0, 1fr) auto !important; grid-gap: 8px !important; padding: 0 8px !important; margin-inline: -8px !important; border-radius: 8px !important; align-items: center !important; }
     body.sb-clean-list [data-testid="tracklist-row"] > [role="gridcell"] { min-width: 0 !important; }
     /* Lists without a number column (search results) carry the title in the first cell instead of the second. */
-    body.sb-clean-list [data-testid="tracklist-row"] > [role="gridcell"]:not([aria-colindex="2"]):not(:last-child):not(:first-child:has(a[href*="/track/"], a[href*="/episode/"])) { display: none !important; }
-    body.sb-clean-list [data-testid="tracklist-row"]:has(> :first-child :is(a[href*="/track/"], a[href*="/episode/"])) > [aria-colindex="2"]:not(:last-child) { display: none !important; }
+    body.sb-clean-list [data-testid="tracklist-row"]:not([data-sb-nonum]) > [role="gridcell"]:not([aria-colindex="2"]):not(:last-child) { display: none !important; }
+    body.sb-clean-list [data-testid="tracklist-row"][data-sb-nonum] > [role="gridcell"]:not(:first-child):not(:last-child) { display: none !important; }
     body.sb-clean-list #searchPage [data-testid="tracklist-row"] { margin-inline: 0 !important; padding-inline: 0 !important; }
     body.sb-clean-list #searchPage [data-testid="tracklist-row"] > :first-child { padding-inline-start: 0 !important; }
+    body.sb-clean-list #searchPage [data-testid="tracklist-row"] > :first-child > :first-child { margin-inline-start: 0 !important; }
     body.sb-clean-list [data-testid="tracklist-row"] > :last-child > :not([data-testid="more-button"]):not([aria-checked="true"]) { display: none !important; }
     body.sb-clean-list [data-testid="tracklist-row"] [data-testid="more-button"] { opacity: 1 !important; width: 44px !important; height: 48px !important; justify-content: center; margin-right: -8px !important; }
     #main-view div:has(> [data-testid="track-list"]) + button, #main-view div:has(> [data-testid="track-list"]) + button > div { padding-inline: 0 !important; }
@@ -287,7 +300,7 @@
     #context-menu [data-tippy-root] { position: fixed !important; inset: auto 0 0 0 !important; transform: none !important; width: 100% !important; animation: sb-up .24s var(--sb-ease); }
     #context-menu [role="menu"] [role="menu"] { width: 100% !important; max-width: none !important; min-height: min(300px, 50dvh); max-height: 74dvh !important; overflow: hidden auto !important; box-sizing: border-box; margin: 0 !important; border: 0 !important;
       border-radius: 18px 18px 0 0 !important; padding: 18px 8px calc(16px + var(--sb-safe-b)) !important; background: var(--spice-card, #282828) !important; box-shadow: 0 -8px 30px #0008 !important; }
-    #context-menu li:has(> a[href^="spotify:"]), #context-menu > [role="menu"] > li:last-child:has(svg[viewBox="0 0 16 16"] > path[d^="M8.319.006A8"]) { display: none !important; }
+    #context-menu li:has(> a[href^="spotify:"]), #context-menu > [role="menu"] > li:last-child:has(path[d^="M8.319.006A8"]) { display: none !important; }
     @keyframes sb-up { from { transform: translateY(100%); } }
     @keyframes sb-fade { from { opacity: 0; } }
 
@@ -311,7 +324,7 @@
     #sb-mini button:active { transform: scale(.88); } #sb-mini button.on { color: var(--spice-accent, #1db954); }
     #sb-mini svg { width: 22px; height: 22px; } #sb-mini [data-m="play"] svg { width: 26px; height: 26px; }
     #sb-mini-prog { position: absolute; left: 10px; right: 10px; bottom: 0; height: 2.5px; border-radius: 2px; background: #ffffff38; pointer-events: none; overflow: hidden; }
-    #sb-mini-prog > i { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: #fff; transition: transform 1s linear; will-change: transform; }
+    #sb-mini-prog > i { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: #fff; }
 
     /* Lyrics & Spicy Lyrics */
     body.sb-lyrics ${GRID} > div:has([data-testid="lyrics-line"]) {
@@ -512,6 +525,82 @@
     #sb-lib-btn { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; margin: 0 4px; background: #1f1f1f; color: #fff; font-size: 20px; line-height: 40px; text-align: center; }
   `;
 
+  // `:has()` makes the browser re-check every ancestor each time a list recycles a row, which was most of the cost
+  // of scrolling. Rules anchored to a stable element (`:has([data-testid="x"])`, `:has(> #y)`) are compiled to a
+  // plain attribute, and the observer below sets it on the matching ancestors before the page paints.
+  var HAS = [], hasAll = '';
+  function compileHas(text) {
+    var known = HAS.length;
+    var out = text.replace(/:has\(((?:[^()]|\([^()]*\))*)\)/g, function (all, raw) {
+      var arg = raw.trim(), bare = arg.replace(/\[[^\]]*\]/g, '[]'), m = /(?:^|\s)(\[data-testid="[\w-]+"\]|#[\w-]+|\[role="(?:columnheader|checkbox)"\]|\[data-encore-id="chip"\]|a\[href[*^]="(?:spotify:|\/download|\/search\/)"\]|path\[d\^="[^"]+"\])$/.exec(arg);
+      if (!m || /[,+~:]/.test(bare)) return all;
+      var depth = (bare.match(/>/g) || []).length;
+      if (depth ? !/^>/.test(bare) || /[^>\s]\s+[^>\s]/.test(bare) : /\s/.test(bare)) return all;
+      for (var i = 0; i < HAS.length && HAS[i].arg !== arg; i++);
+      if (i === HAS.length) HAS.push({ arg: arg, anchor: m[1], depth: depth });
+      return '[data-sb-has~="' + i + '"]' + (m[1][0] === '#' ? ':not(#sb-none)' : '');
+    });
+    if (HAS.length !== known) {
+      hasAll = HAS.map(function (r) { return r.anchor; }).filter(function (a, i, l) { return l.indexOf(a) === i; }).join(',');
+      if (document.body) markHas(document.body);
+    }
+    return out;
+  }
+  function hasKeys(el) { return (el.getAttribute('data-sb-has') || '').split(' ').filter(Boolean); }
+  function addKey(el, k) {
+    var l = hasKeys(el); if (l.indexOf(k) >= 0) return false;
+    l.push(k); el.setAttribute('data-sb-has', l.join(' ')); return true;
+  }
+  function markHas(root) {
+    if (!hasAll) return;
+    var hits = [].slice.call(root.querySelectorAll(hasAll));
+    if (root.matches(hasAll)) hits.push(root);
+    hits.forEach(function (h) {
+      HAS.forEach(function (r, i) {
+        if (!h.matches(r.anchor)) return;
+        var p = h.parentElement, k = String(i);
+        if (r.depth) {
+          for (var d = 1; d < r.depth && p; d++) p = p.parentElement;
+          if (p && p.querySelector(':scope ' + r.arg)) addKey(p, k);
+        } else while (p && p !== document.body && addKey(p, k)) p = p.parentElement;
+      });
+    });
+  }
+  function unmarkHas(gone) {
+    HAS.forEach(function (r, i) {
+      if (!gone[r.anchor]) return;
+      [].forEach.call(document.querySelectorAll('[data-sb-has~="' + i + '"]'), function (el) {
+        if (!el.querySelector(r.depth ? ':scope ' + r.arg : r.arg)) el.setAttribute('data-sb-has', hasKeys(el).filter(function (k) { return k !== String(i); }).join(' '));
+      });
+    });
+  }
+  // Search results have no number column: their title sits in the first cell instead of the second.
+  function markRows(root) {
+    var rows = root.matches('[data-testid="tracklist-row"]') ? [root] : root.querySelectorAll('[data-testid="tracklist-row"]');
+    [].forEach.call(rows, function (row) {
+      var c = row.firstElementChild, on = !!c && !!c.querySelector('a[href*="/track/"], a[href*="/episode/"]');
+      if (on !== row.hasAttribute('data-sb-nonum')) row.toggleAttribute('data-sb-nonum', on);
+    });
+  }
+  new MutationObserver(function (list) {
+    var gone = null, i, j, n;
+    for (i = 0; i < list.length; i++) {
+      for (j = 0; j < list[i].addedNodes.length; j++) {
+        n = list[i].addedNodes[j];
+        if (n.nodeType !== 1 || !n.isConnected || !document.body || !document.body.contains(n)) continue;
+        markHas(n);
+        var row = n.closest('[data-testid="tracklist-row"]'); markRows(row || n);
+      }
+      for (j = 0; hasAll && j < list[i].removedNodes.length; j++) {
+        n = list[i].removedNodes[j];
+        if (n.nodeType !== 1) continue;
+        var was = [].slice.call(n.querySelectorAll(hasAll)); if (n.matches(hasAll)) was.push(n);
+        was.forEach(function (w) { gone = gone || {}; HAS.forEach(function (r) { if (!gone[r.anchor] && w.matches(r.anchor)) gone[r.anchor] = true; }); });
+      }
+    }
+    if (gone) unmarkHas(gone);
+  }).observe(document, { childList: true, subtree: true });
+
   function applyBaseCss() {
     var h = document.head || document.documentElement;
     if (!h) return false;
@@ -522,10 +611,20 @@
     if (!document.getElementById('__sb_css') && location.hostname === 'open.spotify.com') {
       var s = document.createElement('style');
       s.id = '__sb_css';
-      s.textContent = css;
+      s.textContent = compileHas(css);
       h.appendChild(s);
     }
     return true;
+  }
+
+  // The keyboard hides the dock. A class costs nothing; `body:has(input:focus)` re-styled the page on every change.
+  function isTyping(el) { return !!el && ((el.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test(el.type)) || el.tagName === 'TEXTAREA'); }
+  document.addEventListener('focusin', function (e) { if (document.body) document.body.classList.toggle('sb-typing', isTyping(e.target)); });
+  document.addEventListener('focusout', function () { if (document.body) document.body.classList.remove('sb-typing'); });
+  // Custom properties on <body> are inherited by the whole page, so only write the ones that changed.
+  function setVar(k, v) {
+    var st = document.body.style;
+    if (!v) { if (st.getPropertyValue(k)) st.removeProperty(k); } else if (st.getPropertyValue(k) !== v) st.setProperty(k, v);
   }
 
   function applySnippetClasses() {
@@ -566,7 +665,7 @@
         st.id = 'spicetify-theme-css';
         h.appendChild(st);
       }
-      st.textContent = bundle.css;
+      if (st._css !== bundle.css) { st._css = bundle.css; st.textContent = compileHas(bundle.css); }
     }
     applySnippetClasses();
     if (typeof bundle.speed === 'number') SL.speed = bundle.speed;
@@ -1105,8 +1204,8 @@
       if (SL.deviceName) window.postMessage({ sb: 'sb1', deviceName: SL.deviceName }, '*');
       if (latestBundle) window.postMessage({ sb: 'sb1', spiceBundle: latestBundle }, '*');
     }
-    if (m.route) syncRoute();
-    if (m.tint) document.body.style.setProperty('--sb-tint', m.tint);
+    if (m.route) { syncRoute(); schedClean(); beatSoon(); }
+    if (m.tint) setVar('--sb-tint', m.tint);
     if (m.lyrics) SL.map[m.lyrics.id] = m.lyrics;
     if (typeof m.pluginOverlay === 'boolean') { pluginOverlay = m.pluginOverlay; report(); }
     if (typeof m.pluginActions === 'number') { pluginActions = m.pluginActions; schedSync(); }
@@ -1316,7 +1415,7 @@
       var bar = q1('#main-view [data-testid="topbar"] > div[style*="--background-base"]');
       top = cl.contains('sb-scrolled') && bar ? hex(getComputedStyle(bar).backgroundColor) : page;
     }
-    if (page) bs.setProperty('--sb-page', page); else bs.removeProperty('--sb-page');
+    setVar('--sb-page', page);
     if (cl.contains('sb-np-open')) top = hex(bs.getPropertyValue('--sb-tint')); else if (cl.contains('sb-lib') || cl.contains('sb-panel') || cl.contains('sb-lyrics')) top = '';
     if (q1('.sb-sheet.open') || q1('#context-menu') || spotifyDialog()) {
       // Dim the status bar with the rest of the screen while a sheet is up.
@@ -1375,8 +1474,9 @@
   }
   // The page title moves into the top bar once its header has scrolled away.
   document.addEventListener('scroll', function (e) {
+    // Reading only scrollTop keeps scrolling free of forced layouts.
     var el = e.target;
-    if (el.closest && el.scrollHeight > el.clientHeight + 40 && el.clientHeight > innerHeight / 2 && el.closest('#main-view')) {
+    if (el.closest && el.hasAttribute('data-overlayscrollbars-viewport') && el.closest('#main-view')) {
       var on = el.scrollTop > 240;
       if (on !== document.body.classList.contains('sb-scrolled')) { document.body.classList.toggle('sb-scrolled', on); setTimeout(reportFrame, 60); }
     }
@@ -1470,7 +1570,7 @@
     var p = location.pathname.replace(/^\/intl-[a-z-]+/, ''), cl = document.body.classList, home = p === '' || p === '/', search = /^\/search(\/|$)/.test(p);
     cl.toggle('sb-r-home', home); cl.toggle('sb-r-search', search); cl.toggle('sb-r-sub', !home && !search);
     var hour = new Date().getHours();
-    document.body.style.setProperty('--sb-hello', '"' + t('hello')[hour < 6 || hour >= 20 ? 2 : hour < 13 ? 0 : 1] + '"');
+    setVar('--sb-hello', '"' + t('hello')[hour < 6 || hour >= 20 ? 2 : hour < 13 ? 0 : 1] + '"');
     if (!q1('#sb-back')) {
       var b = document.createElement('button'); b.id = 'sb-back'; b.setAttribute('aria-label', t('back')); b.innerHTML = IC.back;
       b.onclick = function () { haptic(); if (history.length > 1) history.back(); else go('/'); };
@@ -1619,19 +1719,35 @@
     if (!document.body || document.body.__sbCleanObs) return;
     document.body.__sbCleanObs = true;
     try {
-      new MutationObserver(schedClean).observe(document.body, { childList: true, subtree: true });
+      // Lists recycle rows inside #main-view all the time while scrolling; prompts never show up there.
+      new MutationObserver(function (list) {
+        if (cleanTimer || document.hidden) return;
+        for (var i = 0; i < list.length; i++) {
+          var n = list[i].target;
+          if (n.closest && list[i].addedNodes.length && !n.closest('#main-view, #sb-np, #sb-mini, #sb-sl, #sb-nav')) { schedClean(); return; }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
     } catch (_) {}
   }
 
   var navPath = location.pathname;
   var lastExpand = 0, noLyrSince = 0;
-  setInterval(function () {
+  var beatTimer = 0, beats = 0;
+  // Anything the person does is reflected right away; the timer is only a safety net for changes Spotify makes alone.
+  function beatSoon() { [40, 220].forEach(function (ms) { setTimeout(beat, ms); }); }
+  document.addEventListener('click', beatSoon, true);
+  function beatLoop() {
+    beat();
+    var cl = document.body && document.body.classList, ready = cl && q1('#sb-nav') && origs();
+    beatTimer = setTimeout(beatLoop, !ready || cl.contains('sb-lyrics') ? 400 : 1200);
+  }
+  function beat() {
     if (document.hidden || !document.body) return;
     applyBaseCss();
     buildNav();
     applySnippetClasses();
     attachCleanObserver();
-    cleanBrowserUi();
+    if (beats++ % 4 === 0) cleanBrowserUi();
     syncRoute(); syncRecents();
     var lib = q1('#Desktop_LeftSidebar_Id');
     if (lib && document.body.classList.contains('sb-lib')) {
@@ -1656,7 +1772,7 @@
           words = odd.filter(function (l) { return l.textContent.trim() !== '\u266a'; });
       act = words.length === 1 ? words[0] : !words.length && odd.length === 1 ? odd[0] : null;
       ls.forEach(function (l) { l.classList.toggle('sb-act', l === act); });
-      if (top) document.body.style.setProperty('--sb-lyr', top);
+      if (top) setVar('--sb-lyr', top);
       colAct = act;
     }
     if (showNo && !q1('#sb-nolyr')) {
@@ -1672,11 +1788,12 @@
     for (var a = ln; a && a !== document.body && a.parentElement && getComputedStyle(a).position !== 'fixed'; a = a.parentElement) {
       [].forEach.call(a.parentElement.children, function (k) {
         if (k !== a && !k.classList.contains('sb-hd') && getComputedStyle(k).position === 'absolute' && k.querySelector('button')) k.classList.add('sb-hd');
-        if (k.classList.contains('sb-hd')) document.body.style.setProperty('--sb-hd', k.offsetHeight + 'px');
+        if (k.classList.contains('sb-hd')) setVar('--sb-hd', k.offsetHeight + 'px');
       });
     }
     report();
-  }, 400);
+  }
+  beatLoop();
 
   if (!applyBaseCss()) document.addEventListener('DOMContentLoaded', applyBaseCss);
 })();

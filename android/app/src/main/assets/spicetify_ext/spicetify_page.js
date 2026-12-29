@@ -82,9 +82,11 @@
   }
   function fromBundle(name) {
     if (bundled[name] || !livePlatform) return bundled[name];
-    const now = Date.now();
-    if (bundled.triedAt[name] && now - bundled.triedAt[name] < 1500) return undefined;
+    const now = Date.now(), tries = (bundled.tries = bundled.tries || {});
+    // Plugins poll for these getters, and one scan reads thousands of modules: back off after each miss.
+    if (bundled.triedAt[name] && now - bundled.triedAt[name] < 1500 * Math.pow(3, Math.min(6, tries[name] || 0))) return undefined;
     bundled.triedAt[name] = now;
+    tries[name] = (tries[name] || 0) + 1;
     attempt(() => {
       const wanted = [
         ['React', /(useSyncExternalStore|useLayoutEffect|createElement)/, m => m && typeof m.createElement === 'function' && typeof m.useState === 'function' && typeof m.useEffect === 'function'],
@@ -118,49 +120,50 @@
     return bundled[name];
   }
 
-  // Harvest Spotify Web's own persisted GraphQL query/mutation definitions for Spicetify.GraphQL.Definitions.
+  // Spotify's persisted GraphQL queries. The web bundle declares each one as `new X("getAlbum","query","<sha256>",null)`,
+  // so they are read from the module sources without running any module. The ones that belong to pages not opened
+  // yet (search, artist, profile) are read from those chunks once per Spotify version and remembered.
   const gqlDefs = {};
   const gqlQueryDefs = {};
   const gqlMutDefs = {};
-  let gqlScanTries = 0;
-  let gqlScannedAt = 0;
-  function harvestGqlObj(obj) {
-    if (!obj || typeof obj !== 'object') return;
-    const take = v => {
-      if (v && typeof v === 'object' && typeof v.name === 'string' && typeof v.sha256Hash === 'string' && (v.operation === 'query' || v.operation === 'mutation')) {
-        gqlDefs[v.name] = v;
-        if (v.operation === 'query') gqlQueryDefs[v.name] = v;
-        else gqlMutDefs[v.name] = v;
+  const GQL_RE = /"(\w+)","(query|mutation)","([0-9a-f]{64})"/g;
+  const GQL_CHUNKS = /routes-(search|artist|album|profile|track|playlist|show|episode)|root-dialogs/;
+  const seenModules = new Set();
+  let gqlReady = null;
+  function addDef(name, operation, sha256Hash) {
+    if (gqlDefs[name]) return;
+    gqlDefs[name] = { name, operation, sha256Hash, value: null };
+    (operation === 'query' ? gqlQueryDefs : gqlMutDefs)[name] = gqlDefs[name];
+  }
+  function harvestSource(src) { for (const m of src.matchAll(GQL_RE)) addDef(m[1], m[2], m[3]); }
+  function scanLoadedModules() {
+    for (const req of chunkRequires()) {
+      for (const id in req.m) {
+        if (seenModules.has(id)) continue;
+        seenModules.add(id);
+        const src = Function.prototype.toString.call(req.m[id]);
+        if (src.includes('"query","') || src.includes('"mutation","')) harvestSource(src);
       }
-    };
-    take(obj);
-    for (const k in obj) {
-      if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
-      take(attempt(() => obj[k], null));
     }
   }
-  function scanGraphQLDefinitions() {
-    if (!livePlatform || gqlScanTries >= 3) return;
-    const now = Date.now();
-    if (now - gqlScannedAt < 1500) return;
-    gqlScannedAt = now;
-    gqlScanTries++;
-    attempt(() => {
-      for (const req of chunkRequires()) {
-        if (req.c) {
-          for (const id in req.c) harvestGqlObj(req.c[id] && req.c[id].exports);
-        }
-        if (Object.keys(gqlDefs).length < 15) {
-          for (const id in req.m) {
-            const src = Function.prototype.toString.call(req.m[id]);
-            if (src.indexOf('sha256Hash') === -1) continue;
-            if (!/["'](query|mutation)["']/.test(src)) continue;
-            harvestGqlObj(attempt(() => req(id), null));
-          }
-        }
+  function loadGraphQL() {
+    if (gqlReady) return gqlReady;
+    if (!livePlatform) return Promise.resolve();
+    return (gqlReady = (async () => {
+      attempt(scanLoadedModules);
+      const version = String(livePlatform.version || '');
+      const saved = attempt(() => JSON.parse(localStorage.getItem('rustifyGql')), null);
+      if (saved && saved.version === version) { saved.defs.forEach(d => addDef(d[0], d[1], d[2])); return; }
+      const req = chunkRequires().find(x => typeof x.u === 'function' && typeof x.p === 'string');
+      if (!req) return;
+      const ids = [...new Set([...String(req.u).matchAll(/(\d+):"/g)].map(m => m[1]))];
+      const files = ids.map(id => attempt(() => req.u(id), '')).filter(f => GQL_CHUNKS.test(f || ''));
+      const got = await Promise.all(files.map(f => origFetch(req.p + f).then(x => (x.ok ? x.text() : null)).catch(() => null)));
+      got.forEach(t => t && harvestSource(t));
+      if (got.length && got.every(Boolean)) {
+        attempt(() => localStorage.setItem('rustifyGql', JSON.stringify({ version, defs: Object.values(gqlDefs).map(d => [d.name, d.operation, d.sha256Hash]) })));
       }
-    });
-    if (Object.keys(gqlDefs).length >= 15) gqlScanTries = 3;
+    })().catch(e => warn('GraphQL', e)));
   }
 
   // Relay Spotify's own synced lyrics response (line timestamps) to boost.js for Spicy Lyrics,
@@ -331,6 +334,17 @@
     });
   }
 
+  // Tracks from the web queue carry `name`/`artists`; desktop plugins read `metadata`.
+  function withMetadata(t) {
+    if (!t || !t.uri) return t;
+    const md = Object.assign({}, t.metadata), a = t.artists || [], al = t.album || t.show || {}, imgs = (t.images && t.images.length ? t.images : al.images) || [];
+    const fill = (k, v) => { if (!md[k] && v) md[k] = String(v); };
+    fill('title', t.name); fill('artist_name', a.map(x => x.name).filter(Boolean).join(', ')); fill('artist_uri', a[0] && a[0].uri);
+    fill('album_title', al.name); fill('album_uri', al.uri); fill('duration', t.duration && t.duration.milliseconds);
+    if (imgs.length) { fill('image_url', imgs[0].url); fill('image_xlarge_url', imgs[imgs.length - 1].url); fill('image_small_url', imgs[0].url); }
+    return Object.assign({}, t, { metadata: md });
+  }
+
   function normalizePlayerData(s) {
     if (!s || !s.item) return s;
     const d = describe(s);
@@ -363,6 +377,7 @@
     if (!s || !s.item) return;
     Spicetify.Player.data = normalizePlayerData(s);
     publish();
+    if (stateSubs.size) { const st = legacyState(); stateSubs.forEach(fn => { try { fn(st); } catch (e) { warn('sub', e); } }); }
     if (s.item.uri && s.item.uri !== lastUri) {
       lastUri = s.item.uri;
       const d = describe(s);
@@ -633,6 +648,30 @@
     deregister() { Snack.remove('context', this._it); }
   }
 
+  // V2 items get the props of the thing that was pressed instead of a list of URIs.
+  const v2Context = u => ({ props: { uri: u[0], uris: u, reference: { uri: u[0] }, contextUri: currentPageUri(), item: (pstate() || {}).item }, trigger: 'click', target: null });
+  const v2Should = fn => u => (typeof fn === 'function' ? !!fn(v2Context(u).props, 'click', null) : true);
+  class ContextItemV2 extends ContextItem {
+    constructor(o) {
+      const c = o || {};
+      super(String(c.children || 'Plugin'), u => c.onClick && c.onClick(v2Context(u), this, undefined), v2Should(c.shouldAdd), c.leadingIcon, c.disabled);
+    }
+  }
+  class ContextSubMenuV2 extends ContextSubMenu {
+    constructor(o) { const c = o || {}; super(String(c.text || c.children || 'Plugin'), c.items, v2Should(c.shouldAdd), c.disabled); }
+  }
+  // Turns whatever a plugin passes as content (text, DOM node or React element) into a DOM node.
+  function asNode(v) {
+    if (v instanceof Node) return v;
+    const box = el('div'), R = Spicetify.React, D = Spicetify.ReactDOM;
+    if (R && D && R.isValidElement(v)) {
+      const root = D.createRoot(box);
+      box._root = root;
+      if (D.flushSync) D.flushSync(() => root.render(v)); else root.render(v);
+    } else box.textContent = String(v == null ? '' : v);
+    return box;
+  }
+
   // ---------------------------------------------------------------- Spicetify.URI
 
   const B62 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -677,101 +716,181 @@
   }
   SpURI.Type = {
     TRACK: 'track', ALBUM: 'album', ARTIST: 'artist', PLAYLIST: 'playlist', PLAYLIST_V2: 'playlist-v2', EPISODE: 'episode',
-    SHOW: 'show', USER: 'user', PROFILE: 'profile', COLLECTION: 'collection', SEARCH: 'search', FOLDER: 'folder', LOCAL: 'local'
+    SHOW: 'show', USER: 'user', PROFILE: 'profile', COLLECTION: 'collection', SEARCH: 'search', FOLDER: 'folder', LOCAL: 'local',
+    AD: 'ad', APPLICATION: 'application', COLLECTION_ALBUM: 'collection-album', COLLECTION_ARTIST: 'collection-artist', CONCERT: 'concert', GENRE: 'genre',
+    LOCAL_TRACK: 'local', LOCAL_ALBUM: 'local-album', LOCAL_ARTIST: 'local-artist', PRERELEASE: 'prerelease', RADIO: 'radio', STATION: 'station', USER_TOPLIST: 'user-toplist'
   };
+  ['track', 'album', 'artist', 'episode', 'show', 'folder', 'prerelease'].forEach(k => { SpURI[k + 'URI'] = id => new SpURI(k, { id }); });
+  Object.assign(SpURI, {
+    playlistV2URI: id => new SpURI('playlist-v2', { id }), playlistURI: (_user, id) => new SpURI('playlist-v2', { id }), profileURI: name => new SpURI('user', { id: name }),
+    searchURI: query => new SpURI('search', { query }), collectionURI: (_user, category) => new SpURI('collection', { category }), uriToString: u => String(u), uriToURL: u => SpURI.from(u).toURL()
+  });
   const typeIs = (...types) => u => { const x = SpURI.from(u); return !!x && types.includes(x.type); };
   Object.assign(SpURI, {
     isTrack: typeIs('track'), isAlbum: typeIs('album'), isArtist: typeIs('artist'), isEpisode: typeIs('episode'), isShow: typeIs('show'),
     isPlaylistV1: typeIs('playlist'), isPlaylistV2: typeIs('playlist-v2'), isPlaylistV1OrV2: typeIs('playlist', 'playlist-v2'),
     isCollection: typeIs('collection'), isSearch: typeIs('search'), isProfile: typeIs('user', 'profile'), isFolder: typeIs('folder'),
-    isLocal: typeIs('local'), isLocalTrack: typeIs('local'), isTrackOrEpisode: typeIs('track', 'episode')
+    isLocal: typeIs('local'), isLocalTrack: typeIs('local'), isTrackOrEpisode: typeIs('track', 'episode'), isGenre: typeIs('genre'), isPrerelease: typeIs('prerelease'), isStation: typeIs('station'), isRadio: typeIs('radio'), isAd: typeIs('ad'), is: v => !!SpURI.from(v), isURI: v => v instanceof SpURI
   });
 
   // ---------------------------------------------------------------- Spicetify.CosmosAsync
 
-  function accessToken() {
+  function accessToken_() {
     const api = livePlatform && Spicetify.Platform.AuthorizationAPI;
     const st = api && attempt(() => api.getState());
     return (st && ((st.token && st.token.accessToken) || st.accessToken)) || attempt(() => livePlatform.getSession().accessToken) || '';
   }
-  // Translates legitimate desktop `sp://` Cosmos data routes (playlists, library, catalog metadata, player state)
-  // to official Spotify HTTPS Web API endpoints. Ad/entitlement/DRM routes (`sp://ads/...`, `sp://product-state/...`)
-  // remain strictly unsupported.
-  function translateLegitSpRoute(rawUrl) {
-    if (typeof rawUrl !== 'string' || !rawUrl.startsWith('sp://')) return null;
-    const clean = rawUrl.slice(5).split('?')[0].replace(/\/+$/, '');
-    const segs = clean.split('/').filter(Boolean);
-    if (!segs.length) return null;
-    const head = segs[0].toLowerCase();
-    if (head === 'ads' || head === 'product-state' || head === 'login' || head === 'storage-resolve' || head === 'audio-license') return null;
-    const extractId = (seg, type) => {
-      const p = String(seg || '').split(':');
-      if (p.length === 3 && p[0] === 'spotify' && p[1] === type && /^[A-Za-z0-9]+$/.test(p[2])) return p[2];
-      if (type === 'playlist' && p.length === 5 && p[0] === 'spotify' && p[1] === 'user' && p[3] === 'playlist' && /^[A-Za-z0-9]+$/.test(p[4])) return p[4];
-      return /^[A-Za-z0-9]+$/.test(seg || '') ? seg : null;
+  // Desktop plugins talk to the client through `sp://` routes. Each one is answered from the web client's own
+  // Platform APIs (whole lists, no Web API quota) and falls back to the public Web API. `wg://` and `hm://` are
+  // the same HTTPS services the web player calls. Ad, subscription and DRM routes are not provided.
+  const CLOSED_ROUTES = /^(ads|product-state|login|storage-resolve|audio-license|melody|playplay)$/i;
+  const API = 'https://api.spotify.com/v1/';
+  const papi = name => (Spicetify.Platform || {})[name];
+  const idOf = (seg, type) => {
+    const v = attempt(() => decodeURIComponent(seg), seg) || '';
+    if (/^[0-9a-f]{32}$/i.test(v)) return SpURI.hexToId(v);
+    if (/^[A-Za-z0-9]{1,40}$/.test(v)) return v;
+    const u = SpURI.from(v);
+    return u && (u.type === type || (type === 'playlist' && u.type === 'playlist-v2')) && u.id ? u.id : null;
+  };
+  async function allPages(url) {
+    const items = [];
+    let data = null;
+    for (let next = url, n = 0; next && n < 200; n++) {
+      const page = (await cosmosRaw('GET', next)).body;
+      if (!page || !Array.isArray(page.items)) { if (!data) throw new Error((page && page.message) || 'Respuesta no válida'); break; }
+      data = data || page;
+      items.push(...page.items);
+      next = page.next;
+    }
+    return items;
+  }
+  const secs = ms => Math.round((ms || 0) / 1000);
+  // One row shape for both sources: Platform (`duration.milliseconds`) and Web API (`duration_ms`).
+  function asRow(x, i) {
+    const t = x.track || x, al = t.album || {}, len = t.duration_ms || (t.duration && t.duration.milliseconds) || 0;
+    const artists = (t.artists || []).map(a => ({ link: a.uri || '', uri: a.uri || '', name: a.name || '' }));
+    const added = x.added_at || x.addedAt || t.addedAt;
+    return {
+      link: t.uri || '', uri: t.uri || '', name: t.name || '', length: secs(len), rowId: x.uid || t.uid || String(i),
+      addTime: added ? Math.floor(new Date(added).getTime() / 1000) : 0, addedAt: added ? Math.floor(new Date(added).getTime() / 1000) : 0,
+      artists, artist: artists[0] || {}, playable: t.isPlayable !== false && t.is_playable !== false, isExplicit: !!(t.explicit || t.isExplicit),
+      album: { link: al.uri || '', uri: al.uri || '', name: al.name || '', covers: al.images || [], images: al.images || [], artist: artists[0] || {} }
     };
-    if (head === 'player' && (segs[1] === 'v2' || segs[1] === 'v1') && segs[2] === 'main') return { kind: 'player_state', url: '' };
-    if (head === 'core-playlist' && segs[1] === 'v1' && segs[2] === 'rootlist') return { kind: 'rootlist', url: 'https://api.spotify.com/v1/me/playlists?limit=50' };
-    if (head === 'core-playlist' && segs[1] === 'v1' && segs[2] === 'playlist' && segs[3]) {
-      const id = extractId(segs[3], 'playlist');
-      return id ? { kind: 'playlist', url: 'https://api.spotify.com/v1/playlists/' + id, id } : null;
+  }
+  const collection = rows => ({
+    items: rows, item: rows.map(x => ({ trackMetadata: x, addTime: x.addTime })), rows, length: rows.length, unfilteredLength: rows.length, unrangedLength: rows.length, loadingContents: false
+  });
+  async function savedTracks() {
+    const lib = papi('LibraryAPI');
+    const got = lib && await Promise.resolve(attempt(() => lib.getTracks({ limit: 100000, offset: 0 }))).catch(() => null);
+    return (got && Array.isArray(got.items) ? got.items : await allPages(API + 'me/tracks?limit=50')).map(asRow);
+  }
+  const flatRootlist = items => items.flatMap(x => (x && x.type === 'folder' ? flatRootlist(x.items || []) : x ? [x] : []));
+  async function rootlist() {
+    const api = papi('RootlistAPI');
+    const got = api && await Promise.resolve(attempt(() => api.getContents({ limit: 100000 }))).catch(() => null);
+    const nodes = got && Array.isArray(got.items) ? got.items : await allPages(API + 'me/playlists?limit=50');
+    const row = p => ({ type: 'playlist', link: p.uri, uri: p.uri, name: p.name || '', owner: p.owner || {}, totalLength: p.totalLength || (p.tracks && p.tracks.total) || 0,
+      ownedBySelf: !!p.isOwnedBySelf, collaborative: !!(p.isCollaborative || p.collaborative), images: p.images || [] });
+    const tree = l => l.map(p => (p.type === 'folder' ? { type: 'folder', id: p.uri, link: p.uri, name: p.name, rows: tree(p.items || []) } : row(p)));
+    return { rows: tree(nodes), items: flatRootlist(nodes).map(row), length: nodes.length };
+  }
+  async function playlistParts(id, want) {
+    const uri = 'spotify:playlist:' + id, api = papi('PlaylistAPI');
+    const via = (fn, web) => Promise.resolve(api ? attempt(fn) : null).catch(() => null).then(x => x || web());
+    const [meta, body] = await Promise.all([
+      want === 'rows' ? null : via(() => api.getMetadata(uri), () => cosmosRaw('GET', API + 'playlists/' + id).then(x => x.body)),
+      want === 'metadata' ? null : via(() => api.getContents(uri, { limit: 100000, offset: 0 }), () => allPages(API + 'playlists/' + id + '/tracks?limit=100').then(items => ({ items: items.filter(x => x && x.track) })))
+    ]);
+    const rows = body ? (body.items || []).map(asRow) : [];
+    const m = meta || {};
+    const metadata = { link: uri, uri, name: m.name || '', description: m.description || '', owner: m.owner || {}, totalLength: m.totalLength || (m.tracks && m.tracks.total) || rows.length,
+      picture: ((m.images || [])[0] || {}).url || '', images: m.images || [], collaborative: !!(m.isCollaborative || m.collaborative), ownedBySelf: !!m.isOwnedBySelf, followers: m.totalLikes || (m.followers && m.followers.total) || 0 };
+    return { uri, name: metadata.name, metadata, playlist: metadata, rows, items: rows, length: rows.length, unfilteredLength: rows.length };
+  }
+  function tokenInfo() {
+    const st = attempt(() => papi('AuthorizationAPI').getState(), null) || {}, t = st.token || {};
+    const accessToken = accessToken_();
+    if (!accessToken) throw new Error('Inicia sesión en Spotify');
+    return { accessToken, tokenType: 'Bearer', expiresAtTime: t.accessTokenExpirationTimestampMs || Date.now() + 1800000 };
+  }
+  async function ownProfile() {
+    const u = (await papi('UserAPI').getUser()) || {}, img = ((u.images || [])[0] || {}).url || '';
+    return { uri: u.uri || '', username: u.username || (u.uri || '').split(':').pop(), name: u.displayName || '', displayName: u.displayName || '', imageUrl: img, image: img, images: u.images || [] };
+  }
+  // The classic player snapshot (`player/v2/main`) many plugins still read or subscribe to.
+  function legacyState() {
+    const s = normalizePlayerData(pstate());
+    if (!s || !s.item) return {};
+    const q = Spicetify.Queue, md = t => ({ uri: t.contextTrack.uri, uid: t.contextTrack.uid, metadata: t.contextTrack.metadata, provider: t.provider });
+    return {
+      timestamp: s.timestamp, context_uri: (s.context && s.context.uri) || '', context_url: (s.context && s.context.url) || '', context_metadata: (s.context && s.context.metadata) || {},
+      track: s.item, index: s.index, playback_id: s.playbackId || '', playback_speed: playRate(s), position_as_of_timestamp: s.positionAsOfTimestamp || 0, position: progressOf(s),
+      duration: s.duration || 0, is_playing: true, is_paused: !!s.isPaused, is_buffering: !!s.isBuffering, playback_quality: s.playbackQuality || {},
+      options: { shuffling_context: !!s.shuffle, repeating_context: s.repeat === 1, repeating_track: s.repeat === 2 },
+      restrictions: s.restrictions || {}, next_tracks: q.nextTracks.map(md), prev_tracks: q.prevTracks.map(md)
+    };
+  }
+  const CATALOG = { album: 'albums', artist: 'artists', track: 'tracks', show: 'shows', episode: 'episodes' };
+
+  // Returns { body } when answered here, { url } to go on over HTTPS, or null when the route does not exist on the web.
+  async function desktopRoute(method, raw, body) {
+    const scheme = raw.slice(0, 2), rest = raw.slice(5), seg = rest.split('?')[0].split('/').filter(Boolean), get = method === 'GET';
+    if (!seg.length || CLOSED_ROUTES.test(seg[0])) return null;
+    if (seg[0] === 'lyrics' && seg[2] === 'track' && seg[3]) {
+      const id = idOf(seg[3], 'track'), got = id && (await cosmosRaw('GET', 'https://spclient.wg.spotify.com/color-lyrics/v2/track/' + id + '?format=json&market=from_token')).body;
+      const l = got && got.lyrics;
+      return l ? { body: Object.assign({ kind: l.syncType === 'LINE_SYNCED' ? 'LINE' : 'UNSYNCED', lines: l.lines.map(x => ({ time: +x.startTimeMs, startTimeMs: x.startTimeMs, words: [{ string: x.words }] })) }, got) } : null;
     }
-    if (head === 'core-collection') {
-      if (clean.includes('/tracks')) return { kind: 'collection_tracks', url: 'https://api.spotify.com/v1/me/tracks?limit=50' };
-      if (clean.includes('/albums')) return { kind: 'collection_albums', url: 'https://api.spotify.com/v1/me/albums?limit=50' };
+    if (scheme === 'wg' || scheme === 'hm') return { url: 'https://spclient.wg.spotify.com/' + rest };
+    const head = seg[0], tail = seg.slice(1).join('/'), last = seg[seg.length - 1];
+    if (head === 'player' && seg[2] === 'main') {
+      if (seg[3] === 'queue') { const st = legacyState(); return get ? { body: { track: st.track, next_tracks: st.next_tracks || [], prev_tracks: st.prev_tracks || [], queue_revision: '' } } : null; }
+      if (get) return { body: legacyState() };
+      const o = attempt(() => (typeof body === 'string' ? JSON.parse(body) : body), null) || {}, uri = o.playing_uri || o.uri || (o.track && o.track.uri);
+      if (uri) await Player.playUri(uri);
+      if (typeof o.position === 'number') await Player.seek(Math.round(o.position));
+      return uri || typeof o.position === 'number' ? { body: {} } : null;
     }
-    const coreMap = { 'core-album': ['album', 'albums'], 'core-artist': ['artist', 'artists'], 'core-track': ['track', 'tracks'], 'core-show': ['show', 'shows'], 'core-episode': ['episode', 'episodes'] };
-    if (coreMap[head] && segs[2] === coreMap[head][0] && segs[3]) {
-      const id = extractId(segs[3], coreMap[head][0]);
-      return id ? { kind: coreMap[head][0], url: 'https://api.spotify.com/v1/' + coreMap[head][1] + '/' + id, id } : null;
+    if ((head === 'oauth' || head === 'auth') && last === 'token' && get) return { body: tokenInfo() };
+    if (head === 'identity' && last === 'profile' && get) return { body: await ownProfile() };
+    if (head === 'core-profile') return { body: await ownProfile() };
+    if (head === 'desktop' && last === 'version' && get) return { body: { version: livePlatform.version } };
+    if (head === 'core-playlist' && seg[2] === 'rootlist' && get) return { body: await rootlist() };
+    if (head === 'core-playlist' && seg[2] === 'playlist') {
+      const id = idOf(seg[3], 'playlist');
+      if (!id) return null;
+      if (get) return { body: await playlistParts(id, last === 'rows' || last === 'metadata' ? last : '') };
+      if (last === 'set-base-permission') {
+        const level = ((attempt(() => (typeof body === 'string' ? JSON.parse(body) : body), null) || {}).permission_level) || 'VIEWER';
+        return { body: (await papi('PlaylistPermissionsAPI').setBasePermission('spotify:playlist:' + id, level)) || {} };
+      }
+      return null;
     }
-    if (head === 'metadata' && segs[2] && segs[3]) {
-      const plural = { track: 'tracks', album: 'albums', artist: 'artists', show: 'shows', episode: 'episodes' }[segs[2]];
-      if (!plural) return null;
-      const id = /^[0-9a-f]{32}$/i.test(segs[3]) ? attempt(() => SpURI.hexToId(segs[3]), null) : (/^[A-Za-z0-9]+$/.test(segs[3]) ? segs[3] : null);
-      return id ? { kind: segs[2], url: 'https://api.spotify.com/v1/' + plural + '/' + id, id } : null;
+    if (head === 'core-collection' && get) {
+      if (/list\/tracks\/artist\//.test(tail)) { const a = idOf(last, 'artist'); return { body: collection((await savedTracks()).filter(x => x.artists.some(y => y.uri === 'spotify:artist:' + a))) }; }
+      if (/list\/tracks\/album\//.test(tail)) { const a = idOf(last, 'album'); return { body: collection((await savedTracks()).filter(x => x.album.uri === 'spotify:album:' + a)) }; }
+      if (/tracks/.test(tail)) return { body: collection(await savedTracks()) };
+      if (/albums/.test(tail)) return { body: collection((await allPages(API + 'me/albums?limit=50')).map(x => ({ link: x.album.uri, uri: x.album.uri, name: x.album.name, artists: x.album.artists, covers: x.album.images, addTime: Math.floor(Date.parse(x.added_at) / 1000) }))) };
+      if (/artists/.test(tail)) { const f = (await cosmosRaw('GET', API + 'me/following?type=artist&limit=50')).body; return { body: collection((f.artists.items || []).map(x => ({ link: x.uri, uri: x.uri, name: x.name, images: x.images }))) }; }
+    }
+    const kind = head === 'metadata' ? seg[2] : head.replace(/^core-/, '');
+    if (get && CATALOG[kind] && seg.length >= 4) {
+      const id = idOf(seg[3], kind);
+      if (!id) return null;
+      const data = (await cosmosRaw('GET', API + CATALOG[kind] + '/' + id)).body;
+      return { body: Object.assign({ link: data.uri, header: { showMetadata: data, link: data.uri, name: data.name } }, data) };
     }
     return null;
   }
 
-  function shapeSpResponse(kind, data) {
-    if (!data || typeof data !== 'object') return data;
-    if (kind === 'playlist' && data.tracks && Array.isArray(data.tracks.items)) {
-      const rows = data.tracks.items.filter(x => x && x.track).map((x, idx) => {
-        const t = x.track;
-        return {
-          link: t.uri || '',
-          name: t.name || '',
-          length: Math.round((t.duration_ms || 0) / 1000),
-          rowId: String(idx),
-          addedAt: x.added_at ? Math.floor(Date.parse(x.added_at) / 1000) : 0,
-          artists: (t.artists || []).map(a => ({ link: a.uri || '', name: a.name || '' })),
-          album: t.album ? { link: t.album.uri || '', name: t.album.name || '', covers: t.album.images || [] } : {}
-        };
-      });
-      return Object.assign({ rows, playlist: { link: data.uri || '', name: data.name || '', totalLength: rows.length } }, data);
-    }
-    if (kind === 'rootlist' && Array.isArray(data.items)) {
-      return Object.assign({ rows: data.items.map(p => ({ link: p.uri || '', name: p.name || '', totalLength: (p.tracks && p.tracks.total) || 0 })) }, data);
-    }
-    if (kind === 'collection_tracks' && Array.isArray(data.items)) {
-      return Object.assign({ items: data.items.filter(x => x && x.track).map(x => ({ link: x.track.uri || '', name: x.track.name || '', artists: x.track.artists || [], album: x.track.album || {}, length: Math.round((x.track.duration_ms || 0) / 1000) })) }, data);
-    }
-    return data;
-  }
-
   async function cosmosRaw(method, url, body, headers) {
-    let targetUrl = url;
-    let spKind = null;
-    if (typeof url === 'string' && url.startsWith('sp://')) {
-      const translated = translateLegitSpRoute(url);
-      if (translated) {
-        if (translated.kind === 'player_state') {
-          return { status: 200, ok: true, headers: {}, body: normalizePlayerData(pstate()) || {} };
-        }
-        targetUrl = translated.url;
-        spKind = translated.kind;
-      }
+    let targetUrl = String(url || '');
+    if (/^(sp|wg|hm):\/\//.test(targetUrl)) {
+      const hit = await desktopRoute(String(method || 'GET').toUpperCase(), targetUrl, body);
+      if (hit && 'body' in hit) return { status: 200, ok: true, headers: {}, body: hit.body };
+      if (hit) targetUrl = hit.url;
     }
     if (!/^https:/.test(targetUrl)) {
       const shortUrl = String(url || '').slice(0, 80);
@@ -787,7 +906,7 @@
     const init = { method: m, headers: Object.assign({}, headers) };
     // The account token only ever goes to Spotify's own API hosts.
     if (/(^|\.)spotify\.com$/.test(u.hostname)) {
-      const tok = accessToken();
+      const tok = accessToken_();
       if (tok && !init.headers.Authorization) init.headers.Authorization = 'Bearer ' + tok;
       if (!init.headers['App-Platform']) init.headers['App-Platform'] = 'WebPlayer';
     }
@@ -796,7 +915,14 @@
       if (!init.headers['Content-Type']) init.headers['Content-Type'] = 'application/json';
       init.body = typeof body === 'string' ? body : JSON.stringify(body);
     }
-    const r = await origFetch(u.toString(), init);
+    let r = await origFetch(u.toString(), init);
+    // The Web API quota is shared by every plugin: wait it out when Spotify asks for a short pause.
+    for (let n = 0; r.status === 429 && n < 2; n++) {
+      const wait = Number(r.headers.get('Retry-After')) || 2 + n * 2;
+      if (wait > 10) break;
+      await new Promise(ok => setTimeout(ok, wait * 1000));
+      r = await origFetch(u.toString(), init);
+    }
     const respHeaders = {};
     attempt(() => r.headers.forEach((v, k) => { respHeaders[k] = v; }));
     if (m === 'HEAD') return { status: r.status, ok: r.ok, headers: respHeaders, body: {} };
@@ -804,9 +930,18 @@
     if (r.status === 204) return { status: 204, ok: true, headers: respHeaders, body: {} };
     const txt = await r.text();
     const parsed = attempt(() => JSON.parse(txt), txt);
-    return { status: r.status, ok: true, headers: respHeaders, body: spKind ? shapeSpResponse(spKind, parsed) : parsed };
+    return { status: r.status, ok: true, headers: respHeaders, body: parsed };
   }
   const cosmos = (method, url, body, headers) => cosmosRaw(method, url, body, headers).then(r => r.body);
+  const stateSubs = new Set();
+  function subscribe(url, cb, onError) {
+    const live = /^sp:\/\/player\/v\d\/main\/?($|\?)/.test(String(url));
+    const stop = () => stateSubs.delete(cb), handle = { cancel: stop, unsubscribe: stop };
+    if (typeof cb !== 'function') return Promise.resolve(handle);
+    if (live) stateSubs.add(cb);
+    if (!live || pstate()) cosmos('GET', url).then(cb).catch(e => (onError ? onError(e) : warn('sub ' + url, e)));
+    return Object.assign(Promise.resolve(handle), handle);
+  }
   const CosmosAsync = {
     get: (u, b, h) => cosmos('GET', u, b, h), post: (u, b, h) => cosmos('POST', u, b, h), put: (u, b, h) => cosmos('PUT', u, b, h),
     del: (u, b, h) => cosmos('DELETE', u, b, h), patch: (u, b, h) => cosmos('PATCH', u, b, h),
@@ -815,8 +950,8 @@
     resolve: (mOrReq, u, b, h) => (mOrReq && typeof mOrReq === 'object')
       ? cosmosRaw(mOrReq.method || 'GET', mOrReq.uri || mOrReq.url || '', mOrReq.body, mOrReq.headers)
       : cosmosRaw(mOrReq, u, b, h),
-    sub: () => Promise.resolve({ unsubscribe() {} }),
-    postSub: () => Promise.resolve({ unsubscribe() {} })
+    sub: (u, cb, onError) => subscribe(u, cb, onError),
+    postSub: (u, _b, cb, onError) => subscribe(u, cb, onError)
   };
 
   const titleSubs = new Set();
@@ -938,20 +1073,17 @@
         )
       )
     };
+    known.Snackbar = {
+      wrapper: p => h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', textAlign: 'start' } }, p.children),
+      simpleLayout: p => h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, p.leading, p.center, p.trailing),
+      ctaText: p => h('strong', null, p.ctaText || p.children),
+      styledImage: p => h('img', { src: httpImage(p.src || p.imageSrc), alt: p.alt || '', width: 36, height: 36, style: { borderRadius: '4px' } })
+    };
     const plain = p => h('div', { className: p.className, style: p.style, onClick: p.onClick }, p.children);
     return new Proxy(known, { get: (o, k) => (typeof k === 'symbol' ? undefined : o[k] || (o[k] = k === 'Cards' ? {} : p => plain(p))) });
   }
 
-  const gqlProxy = (target) => new Proxy(target, {
-    get(o, k) {
-      if (typeof k === 'string' && !(k in o)) scanGraphQLDefinitions();
-      return o[k];
-    },
-    ownKeys(o) { scanGraphQLDefinitions(); return Reflect.ownKeys(o); },
-    getOwnPropertyDescriptor(o, k) { if (typeof k === 'string' && !(k in o)) scanGraphQLDefinitions(); return Reflect.getOwnPropertyDescriptor(o, k); }
-  });
-
-  let curLocale = document.documentElement.lang || navigator.language || 'es';
+  let curLocale = (document.documentElement && document.documentElement.lang) || navigator.language || 'es';
   let curUrlLocale = curLocale.split('-')[0];
   let curDict = {};
 
@@ -964,15 +1096,26 @@
     CosmosAsync,
     AppTitle,
     showNotification,
-    Snackbar: { enqueueSnackbar: (msg, o) => showNotification(msg, !!o && o.variant === 'error', o && o.autoHideDuration) },
+    Snackbar: {
+      enqueueSnackbar: (msg, o) => showNotification(asNode(msg), !!o && o.variant === 'error', o && o.autoHideDuration),
+      enqueueCustomSnackbar: (_key, o) => showNotification(asNode(o && o.children), false, o && o.autoHideDuration),
+      closeSnackbar: () => { const t = document.getElementById('spicetify-toast'); if (t) t.remove(); }
+    },
     Menu: { Item: MenuItem, SubMenu: MenuSubMenu },
     ContextMenu: { Item: ContextItem, SubMenu: ContextSubMenu },
+    ContextMenuV2: { Item: ContextItemV2, ItemSubMenu: ContextSubMenuV2, registerItem: it => it.register && it.register(), unregisterItem: it => it.deregister && it.deregister() },
+    ReactDOMServer: {
+      renderToString: node => { const box = asNode(node); const html = box.innerHTML; if (box._root) box._root.unmount(); return html; },
+      renderToStaticMarkup: node => Spicetify.ReactDOMServer.renderToString(node)
+    },
+    createInternalMap: o => new Map(Object.entries(o || {})),
+    RemoteConfigResolver: { value: { localConfiguration: { values: { get: k => attempt(() => papi('RemoteConfiguration').values.get(k)) } }, setOverrides() {} } },
     Topbar: { Button: buttonClass('topbar') },
     Playbar: { Button: buttonClass('playbar'), Widget: buttonClass('playbar') },
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.4.2-gecko'
+      extensions: [], custom_apps: [], version: '3.5.0-gecko'
     },
     fetch: (url, opts) => origFetch(url, opts),
     ReactRouter: {
@@ -984,20 +1127,19 @@
       Routes: p => (p && p.children) || null
     },
     // Phones have no hardware shortcuts: accept registrations so plugins that add them keep loading.
-    Keyboard: { KEYS: {}, registerShortcut() {}, registerIsolatedShortcut() {}, registerImportantShortcut() {}, _deregisterShortcut() {}, deregisterImportantShortcut() {}, changeShortcut() {} },
+    Keyboard: { KEYS: new Proxy({}, { get: (_o, k) => (typeof k === 'string' ? k : undefined) }), ValidKey: {}, registerShortcut() {}, registerIsolatedShortcut() {}, registerImportantShortcut() {}, _deregisterShortcut() {}, deregisterImportantShortcut() {}, changeShortcut() {} },
     Mousetrap: Object.assign(function () { return { bind() {}, unbind() {}, reset() {} }; }, { bind() {}, unbind() {}, reset() {}, trigger() {} }),
     GraphQL: {
-      Definitions: gqlProxy(gqlDefs), QueryDefinitions: gqlProxy(gqlQueryDefs), MutationDefinitions: gqlProxy(gqlMutDefs),
+      Definitions: gqlDefs, QueryDefinitions: gqlQueryDefs, MutationDefinitions: gqlMutDefs,
       Context: {},
       Handler: fn => fn,
-      Request: (def, vars, ctx) => {
-        const queryDef = typeof def === 'string' ? Spicetify.GraphQL.Definitions[def] : def;
-        const client = Spicetify.Platform && (Spicetify.Platform.GraphQLClient || Spicetify.Platform.PartnerAPI);
-        if (client && queryDef) {
-          if (typeof client.query === 'function') return attempt(() => client.query(queryDef, vars || {}, ctx), Promise.reject(new Error('GraphQL query failed')));
-          if (typeof client.request === 'function') return attempt(() => client.request(queryDef, vars || {}, ctx), Promise.reject(new Error('GraphQL request failed')));
-        }
-        return Promise.reject(new Error('Solo existe en el cliente de escritorio: GraphQL'));
+      Request: async (def, vars, ctx) => {
+        await loadGraphQL();
+        const query = typeof def === 'string' ? gqlDefs[def] : def;
+        if (!query) throw new Error('Consulta GraphQL desconocida: ' + def);
+        const load = Spicetify.Platform && Spicetify.Platform.GraphQLLoader;
+        if (typeof load !== 'function') throw new Error('Spotify no ha cargado GraphQL');
+        return load(query, vars || {}, ctx || {});
       }
     },
     ReactComponent: reactComponents(),
@@ -1010,6 +1152,14 @@
       check: icon('M15.5 2.5a.75.75 0 0 1 0 1.06L4.9 14.15.47 9.72a.75.75 0 0 1 1.06-1.06l3.38 3.37L14.47 2.5a.75.75 0 0 1 1.03 0z'),
       x: icon('M2.5 1.4 8 6.9l5.5-5.5 1.1 1.1L9.1 8l5.5 5.5-1.1 1.1L8 9.1l-5.5 5.5-1.1-1.1L6.9 8 1.4 2.5z'),
       heart: icon('M8 14.5S1 10.3 1 5.6A3.6 3.6 0 0 1 8 4a3.6 3.6 0 0 1 7 1.6c0 4.7-7 8.9-7 8.9z'),
+      album: icon('M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'),
+      artist: icon('M8 1.5a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4zM1.8 14.5c.4-3.300 2.900-5 6.200-5s5.800 1.700 6.200 5z'),
+      copy: icon('M5 1h9v10h-1.500V2.500H5zM2 4h9v11H2zm1.500 1.500v8h6v-8z'), edit: icon('M11.500 1 15 4.500 5.500 14H2v-3.500zM3.500 11.100v1.400h1.400l8-8-1.400-1.400z'),
+      playlist: icon('M1 3h14v1.500H1zm0 4h14v1.500H1zm0 4h8v1.500H1zm10-1 4 2.500-4 2.500z'), projector: icon('M1 2h14v10H1zm1.500 1.500v7h11v-7zM4 13.500h8V15H4z'),
+      search: icon('M7 1a6 6 0 1 0 3.700 10.700l3.200 3.300 1.100-1.100-3.300-3.200A6 6 0 0 0 7 1zm0 1.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9z'),
+      shuffle: icon('M11 1l4 3-4 3V5h-1L4.500 12H1v-1.500h2.700L9.300 3.500H11zM1 4h3.500l1.600 2-1 1.200-1.400-1.700H1zm10 5 4 3-4 3v-2H9.300l-2-2.500 1-1.200 1.700 2.200h1z'),
+      volume: icon('M8 1.500v13L4 11H1V5h3zM10 5a4 4 0 0 1 0 6zm0-3.500a7 7 0 0 1 0 13V13a5.500 5.500 0 0 0 0-10z'),
+      brightness: icon('M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM7.250 0h1.500v3h-1.500zm0 13h1.500v3h-1.500zM0 7.250h3v1.500H0zm13 0h3v1.500h-3z'),
       lyrics: icon('M2 2h12v9H6l-4 3zM4 5v1.5h8V5zm0 3v1.5h5V8z'), repeat: icon('M4 4h7v2l3-3-3-3v2H2v5h2zm8 8H5v-2l-3 3 3 3v-2h9V9h-2z')
     },
     LocalStorage: {
@@ -1056,7 +1206,7 @@
     get Queue() {
       const q = (livePlayer && attempt(() => livePlayer.getQueue())) || {};
       const s = pstate() || {};
-      const wrap = t => ({ contextTrack: t, provider: t && t.provider });
+      const wrap = t => ({ contextTrack: withMetadata(t), provider: (t && t.provider) || 'context' });
       return {
         track: wrap(q.current || s.item), nextTracks: [...(q.queued || []), ...(q.nextUp || s.nextItems || [])].map(wrap),
         prevTracks: (s.previousItems || []).map(wrap), queueRevision: ''
@@ -1067,7 +1217,10 @@
     getAudioData: (uri) => {
       const parsed = SpURI.from(uri || (((pstate() || {}).item || {}).uri));
       if (!parsed || !parsed.id) return Promise.reject(new Error('Sin pista activa'));
-      return CosmosAsync.get('https://api.spotify.com/v1/audio-analysis/' + parsed.id);
+      return cosmosRaw('GET', 'wg://audio-attributes/v1/audio-analysis/' + parsed.id + '?format=json').then(x => {
+        if (!x.ok) throw new Error('Spotify no tiene análisis de audio de esta canción (' + x.status + ')');
+        return x.body;
+      });
     },
     colorExtractor: () => sampleColors(coverUrl('small')),
     getAblumArtColors: () => sampleColors(coverUrl('small')),
@@ -1140,12 +1293,23 @@
     if (!isDesktopOnly) showNotification(name + ': ' + msg, true, 4200);
   }
 
+  // Errors thrown later (timers, promises, events) carry the script name set below, so they reach the plugin's status.
+  const extTags = [];
+  const tagFor = (id, name) => extTags.push({ id, name }) - 1;
+  function blame(err) {
+    const m = /rustify-ext-(\d+)\.js/.exec(String((err && err.stack) || '')), who = m && extTags[+m[1]];
+    if (!who || !who.id || !pluginStatuses.has(who.id)) return;
+    pluginStatuses.set(who.id, { name: who.name, status: 'error', detail: String((err && err.message) || err).slice(0, 120) });
+  }
+  window.addEventListener('error', e => blame(e.error));
+  window.addEventListener('unhandledrejection', e => blame(e.reason));
+
   function runCode(name, code, id, trackStatus) {
     if (trackStatus && id) {
       pluginStatuses.set(id, { name, status: 'ok', detail: '' });
     }
     try {
-      const result = new Function(code)();
+      const result = new Function(code + '\n//# sourceURL=rustify-ext-' + tagFor(id, name) + '.js')();
       if (result && typeof result.catch === 'function') {
         result.catch(e => recordPluginError(trackStatus ? id : null, name, e));
       }
@@ -1159,12 +1323,16 @@
       // Marketplace plugins expect a booted client; the built-in ones only need the shim above.
       if (!ext || !ext.id || !ext.code || executed.has(ext.id) || (!ext.builtin && !platformReady)) return;
       executed.add(ext.id);
-      runCode(ext.name, ext.code, ext.id, !ext.builtin);
+      if (ext.builtin) return runCode(ext.name, ext.code, ext.id, false);
+      const go = () => runCode(ext.name, ext.code, ext.id, true);
+      startDesktopDom();
+      if (/GraphQL/.test(ext.code)) Promise.race([loadGraphQL(), new Promise(ok => setTimeout(ok, 6000))]).then(go);
+      else go();
     });
     const js = (pendingBundle.custom_js || '').trim();
     if (platformReady && js && js !== lastCustomJs) {
       lastCustomJs = js;
-      runCode('custom.js', js, '__custom_js', true);
+      (/GraphQL/.test(js) ? loadGraphQL() : Promise.resolve()).then(() => runCode('custom.js', js, '__custom_js', true));
     }
   }
   function applyBundle(bundle) {
@@ -1181,6 +1349,60 @@
     (bundle.enabled_ext_ids || []).forEach(id => enabledExtIds.add(id));
     runExtensions();
     bundleHooks.forEach(fn => attempt(fn));
+  }
+
+  // ---------------------------------------------------------------- Desktop DOM
+  // Desktop plugins look elements up by the class names of the Windows client. The web page has the same parts
+  // under other names, so the desktop classes are added to them. Runs only while an external plugin is active.
+  const DESKTOP_CLASSES = [
+    ['[data-testid="root"]', 'Root__top-container'], ['#main-view', 'Root__main-view'], ['#Desktop_LeftSidebar_Id', 'Root__nav-bar main-yourLibraryX-entryPoints'],
+    ['[data-testid="now-playing-bar"]', 'Root__now-playing-bar main-nowPlayingBar-container'], ['[data-testid="global-nav-bar"]', 'Root__globalNav'], ['#main-view + div', 'Root__right-sidebar'],
+    ['[data-testid="topbar-content"]', 'main-topBar-topbarContent main-entityHeader-topbarContent'], ['[data-testid="now-playing-widget"]', 'main-nowPlayingWidget-nowPlaying'],
+    ['[data-testid="context-item-info-title"]', 'main-trackInfo-name'], ['[data-testid="context-item-info-artist"]', 'main-trackInfo-artists'], ['[data-testid="cover-art-image"]', 'cover-art main-image-image'],
+    ['[data-testid="player-controls"]', 'player-controls'], ['[data-testid="playback-progressbar"]', 'playback-bar playback-progressbar'], ['[data-testid="progress-bar"]', 'progress-bar'],
+    ['[data-testid="progress-bar-background"]', 'x-progressBar-progressBarBg'], ['[data-testid="volume-bar"]', 'main-nowPlayingBar-volumeBar'],
+    ['[data-testid="control-button-playpause"]', 'main-playPauseButton-button'], ['[data-testid="control-button-skip-back"]', 'main-skipBackButton-button'], ['[data-testid="control-button-skip-forward"]', 'main-skipForwardButton-button'],
+    ['[data-testid="track-list"]', 'main-trackList-trackList main-trackList-indexable'], ['[data-testid="tracklist-row"]', 'main-trackList-trackListRow main-trackList-trackListRowGrid'],
+    ['[data-testid="tracklist-row"] > :first-child', 'main-trackList-rowSectionStart'], ['[data-testid="tracklist-row"] > :last-child', 'main-trackList-rowSectionEnd'], ['[data-testid="internal-track-link"]', 'main-trackList-rowTitle'],
+    ['[data-testid="entity-header"]', 'main-entityHeader-container'], ['[data-testid="entityTitle"]', 'main-entityHeader-title'], ['[data-testid="entity-image"]', 'main-entityHeader-image'],
+    ['[data-testid="action-bar-row"]', 'main-actionBar-ActionBarRow'], ['[data-testid="play-button"]', 'main-playButton-PlayButton'], ['[data-encore-id="card"]', 'main-card-card'],
+    ['#context-menu', 'main-contextMenu-tippy'], ['#context-menu [role="menu"]', 'main-contextMenu-menu'], ['#context-menu [role="menuitem"]', 'main-contextMenu-menuItemButton'], ['[data-testid="lyrics-line"]', 'lyrics-lyricsContent-lyric']
+  ].map(([sel, names]) => [sel, names.split(' ')]);
+  const adopted = new Map();
+  function markDesktopDom() {
+    DESKTOP_CLASSES.forEach(([sel, names]) => document.querySelectorAll(sel).forEach(n => { if (!n.classList.contains(names[0])) n.classList.add(...names); }));
+    const bar = document.querySelector('[data-testid="now-playing-bar"]');
+    const row = bar && [...bar.children].find(c => c.querySelector('[data-testid="player-controls"], [data-testid="control-button-playpause"]'));
+    if (!row) return;
+    row.classList.add('main-nowPlayingBar-nowPlayingBar');
+    const parts = row.children;
+    if (parts.length >= 3) {
+      parts[0].classList.add('main-nowPlayingBar-left');
+      parts[1].classList.add('main-nowPlayingBar-center');
+      parts[parts.length - 1].classList.add('main-nowPlayingBar-right');
+      const right = parts[parts.length - 1], extra = right.querySelector('[data-testid="control-button-queue"]');
+      (extra ? extra.parentElement : right).classList.add('main-nowPlayingBar-extraControls');
+    }
+    // That bar is hidden behind the mini player, so buttons plugins put there show up in the plugin actions sheet.
+    row.querySelectorAll('button').forEach(b => {
+      if (adopted.has(b) || Object.keys(b).some(k => k.startsWith('__reactFiber$'))) return;
+      const name = b.getAttribute('aria-label') || b.title || b.textContent.trim();
+      if (!name) return;
+      const svg = b.querySelector('svg'), it = { name: name.slice(0, 60), icon: svg ? svg.outerHTML : '', element: b, run: () => b.click() };
+      adopted.set(b, it);
+      Snack.add('playbar', it);
+    });
+    adopted.forEach((it, b) => { if (!b.isConnected) { adopted.delete(b); Snack.remove('playbar', it); } });
+  }
+  let domWatch = null, domTimer = 0;
+  function startDesktopDom() {
+    if (domWatch || !document.body) return;
+    markDesktopDom();
+    domWatch = new MutationObserver(() => {
+      if (domTimer || document.hidden) return;
+      domTimer = setTimeout(() => { domTimer = 0; attempt(markDesktopDom); }, 300);
+    });
+    domWatch.observe(document.body, { childList: true, subtree: true });
   }
 
   // ---------------------------------------------------------------- Messages from boost.js
@@ -1269,10 +1491,37 @@
     });
   }
 
+  // Private fields of the desktop player that plugins reach into, backed by the public web ones.
+  function fillPlayerInternals(p) {
+    const lend = (o, k, get) => { if (o && !(k in o)) attempt(() => Object.defineProperty(o, k, { configurable: true, get })); };
+    const api = p.PlayerAPI, volume = p.PlaybackAPI;
+    const queue = {
+      get _events() { return attempt(() => api.getEvents(), null); },
+      get _queue() { return Spicetify.Queue; },
+      get _state() { return Spicetify.Queue; },
+      getQueue: () => api.getQueue(), addToQueue: (...a) => api.addToQueue(...a), removeFromQueue: (...a) => api.removeFromQueue(...a), clearQueue: (...a) => api.clearQueue(...a),
+      insertIntoQueue: (...a) => api.insertIntoQueue(...a), reorderQueue: (...a) => api.reorderQueue(...a)
+    };
+    const done = go => Promise.resolve(go()).then(() => ({ error: 0, reasons: [] }));
+    const context = {
+      getPositionState: () => Promise.resolve({ position: Math.round(Player.getProgress()) }), getState: () => Promise.resolve(legacyState()),
+      skipNext: () => done(Player.next), skipPrev: () => done(Player.back), resume: () => done(Player.play), pause: () => done(Player.pause)
+    };
+    lend(api, '_events', () => attempt(() => api.getEvents(), null));
+    lend(api, '_queue', () => queue);
+    lend(api, '_contextPlayer', () => context);
+    lend(api, '_volume', () => volume);
+    lend(api, '_cosmos', () => CosmosAsync);
+    lend(volume, '_isLocal', () => { const d = attempt(() => p.ConnectDevicesAPI.getActiveDevice(), null); return !d || !!d.isLocal; });
+    lend(p.Session, 'accessToken', () => accessToken_());
+    lend(p.AuthorizationAPI, 'getAccessToken', () => () => accessToken_());
+  }
+
   function boot(p) {
     livePlatform = p;
     Spicetify.Platform = Spicetify._platform = buildPlatform(p);
     patchConnectDeviceName();
+    attempt(() => fillPlayerInternals(p));
     livePlayer = p.PlayerAPI || null;
     livePlayback = p.PlaybackAPI || null;
     liveHistory = p.History || null;
@@ -1288,7 +1537,6 @@
       onPlayerUpdate();
     }
     platformReady = true;
-    setTimeout(scanGraphQLDefinitions, 700);
     Spicetify.Events.platformLoaded.fire();
     Spicetify.Events.webpackLoaded.fire();
     if (pendingBundle) applyBundle(pendingBundle); else send({ pageReady: true });
