@@ -20,6 +20,13 @@
     return;
   }
 
+  // Expose cached Android device name synchronously before spicetify_page.js boots.
+  var initialDeviceName = '';
+  try { initialDeviceName = localStorage.getItem('rustifyDeviceName') || ''; } catch (_) {}
+  if (initialDeviceName && document.documentElement) {
+    document.documentElement.dataset.rustifyDevice = initialDeviceName;
+  }
+
   // Inject spicetify_page.js into open.spotify.com's main world (exposes real window.Spicetify + Spicetify.Platform).
   var pg = document.createElement('script');
   pg.src = browser.runtime.getURL('spicetify_page.js');
@@ -145,6 +152,19 @@
     #main-view [data-testid="background-image"] { background-position: center 25% !important; }
     #main-view:has([data-testid="background-image"]) [data-testid="entity-header"] { background: linear-gradient(transparent 30%, #00000080 72%, color-mix(in srgb, var(--sb-page, var(--sb-bg)) 38%, var(--sb-bg))) !important; }
     [data-testid="global-nav-bar"] a[href*="download"], [data-testid="global-nav-bar"] [data-testid="browse-button"], [data-testid="signup-button"], [data-testid="unauth-user-widget-link"] { display: none !important; }
+    /* Eliminate Install App / Open in App / Web browser nag elements */
+    a[href*="/download"], a[href*="spotify.com/download"],
+    [data-testid="top-bar-download-button"], [data-testid="download-desktop-app"],
+    [data-testid="app-dl-banner"], [data-testid="install-app-button"],
+    [data-testid="open-in-app-button"], [data-testid="open-desktop-app-button"],
+    [data-testid="browser-not-supported"], [data-testid="unsupported-browser"],
+    [aria-label*="Instalar aplicaci" i], [aria-label*="Instalar la aplicaci" i],
+    [aria-label*="Descargar aplicaci" i], [aria-label*="Descargar la aplicaci" i],
+    [aria-label*="Abrir en la aplicaci" i], [aria-label*="Install App" i],
+    [aria-label*="Download App" i], [aria-label*="Open in Desktop App" i],
+    [aria-label*="Open in App" i], [aria-label*="Get the app" i],
+    #context-menu li:has(a[href^="spotify:"]), #context-menu li:has(a[href*="/download"]),
+    #Desktop_PanelContainer_Id :is(div, section, aside):has(> a[href*="/download"]) { display: none !important; }
     [data-testid="login-button"] { white-space: nowrap; }
     [data-testid="login-button"] > span { min-height: 36px !important; padding: 0 16px !important; font-size: 14px !important; background: var(--sb-text) !important; color: var(--sb-bg) !important; }
     [data-testid="global-nav-bar"] > div:first-of-type { display: none !important; }
@@ -433,6 +453,10 @@
     #sb-np .sb-ctl button.sb-play svg { width: 36px; height: 36px; }
     #sb-np .sb-bot { display: flex; align-items: center; margin: 8px -12px 0; }
     #sb-np .sb-bot button { width: 48px; height: 48px; flex: none; }
+    #sb-np .sb-bot button[data-a=connect] { width: auto; max-width: 48vw; padding: 0 10px 0 12px; gap: 6px; border-radius: 999px; }
+    #sb-np .sb-bot button[data-a=connect] svg { flex: none; }
+    #sb-np .sb-bot .sb-dev-name { font-size: 12px; font-weight: 600; color: var(--spice-accent, #1db954); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
+    #sb-np .sb-bot .sb-dev-name:empty { display: none; }
     #sb-np .sb-bot .sb-now { flex: 1; width: auto; min-width: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre; }
     @media (orientation: landscape) and (max-height: 520px) {
       #sb-np { display: grid; grid-template: "c t" 48px "c l" auto "c m" 1fr "c s" auto "c d" auto "c k" auto / minmax(0, calc(42vh + 60px)) minmax(0, 1fr); column-gap: 26px; align-items: center; padding: 8px 26px 10px; }
@@ -479,11 +503,23 @@
     cl.toggle('sb-perf', sn.performance_mode !== false);
   }
 
+  function setDeviceName(name) {
+    var clean = typeof name === 'string' ? name.trim() : '';
+    if (!clean) return;
+    SL.deviceName = clean;
+    try { localStorage.setItem('rustifyDeviceName', clean); } catch (_) {}
+    if (document.documentElement) document.documentElement.dataset.rustifyDevice = clean;
+    window.postMessage({ sb: 'sb1', deviceName: clean }, '*');
+    cleanBrowserUi();
+    schedSync();
+  }
+
   var latestBundle = null;
   var enabledExts = {};
   function applySpicetifyBundle(bundle) {
     if (!bundle || location.hostname !== 'open.spotify.com') return;
     latestBundle = bundle;
+    if (bundle.deviceName) setDeviceName(bundle.deviceName);
     enabledExts = {};
     (bundle.enabled_ext_ids || []).forEach(function (id) { enabledExts[id] = true; });
     var h = document.head || document.documentElement;
@@ -564,7 +600,7 @@
   var SL = {
     sync: true, pref: 'spicy', map: {}, cur: '', id: '', pos: 0, at: 0, dur: 0,
     paused: true, isPaused: true, isBuffering: false, hasState: false,
-    shuffle: false, repeat: 0, speed: 1.0, rate: 1.0,
+    shuffle: false, repeat: 0, speed: 1.0, rate: 1.0, deviceName: initialDeviceName,
     meta: null, sleep: { endAt: 0, remainingMs: 0, endOfTrack: false }, ab: { a: null, b: null },
     act: -2, L: null, raf: 0
   };
@@ -728,7 +764,7 @@
         '<button data-a="repeat" aria-label="' + t('repeat') + '">' + IC.rep + '</button>' +
       '</div>' +
       '<div class="sb-bot">' +
-        '<button data-a="connect" aria-label="' + t('devices') + '">' + IC.dev + '</button>' +
+        '<button data-a="connect" aria-label="' + t('devices') + '">' + IC.dev + '<span class="sb-dev-name"></span></button>' +
         '<button class="sb-now on" data-a="more" aria-label="' + t('more') + '"></button>' +
         '<button data-a="lyrics2" aria-label="' + t('lyrics') + '">' + IC.lyr + '</button>' +
         '<button data-a="queue" aria-label="' + t('queue') + '">' + IC.queue + '</button>' +
@@ -971,6 +1007,7 @@
 
     // Speed and timer only take space here while they are changing how the music plays.
     setText(q1('.sb-now', d), [Math.abs((SL.speed || 1) - 1) > 0.02 ? speedText() : '', sleepText()].filter(Boolean).join('   '));
+    setText(q1('.sb-dev-name', d), (SL.meta && SL.meta.device) || SL.deviceName || '');
     if (q1('#sb-more-sheet.open')) syncMore();
 
     ['queue', 'connect'].forEach(function (k) { d.querySelector('[data-a=' + k + ']').disabled = !o || !o[k] || !!o[k].disabled; });
@@ -995,6 +1032,7 @@
       native = browser.runtime.connect({ name: 'sb' });
       native.onMessage.addListener(function (m) {
         if (!m) return;
+        if (m.deviceName) setDeviceName(m.deviceName);
         if (m.back) closeTop();
         if (m.openPlugins) cmd('plugins');
         if (typeof m.studio === 'boolean') { document.body.classList.toggle('sb-studio', m.studio); markNav(); }
@@ -1027,7 +1065,10 @@
   var colAct = null, spLast = null, spAt = 0;
   window.addEventListener('message', function (e) {
     var m = e.data; if (!m || m.sb !== 'sb1' || e.source !== window) return;
-    if (m.pageReady && latestBundle) window.postMessage({ sb: 'sb1', spiceBundle: latestBundle }, '*');
+    if (m.pageReady) {
+      if (SL.deviceName) window.postMessage({ sb: 'sb1', deviceName: SL.deviceName }, '*');
+      if (latestBundle) window.postMessage({ sb: 'sb1', spiceBundle: latestBundle }, '*');
+    }
     if (m.route) syncRoute();
     if (m.tint) document.body.style.setProperty('--sb-tint', m.tint);
     if (m.lyrics) SL.map[m.lyrics.id] = m.lyrics;
@@ -1446,6 +1487,106 @@
     [].forEach.call(n.children, function (b) { b.classList.toggle('on', b.dataset.n === cur); });
   }
 
+  var BROWSER_TEXT_PATTERNS = [
+    [/Escuchando en este navegador web/gi, function (d) { return 'Escuchando en ' + d; }],
+    [/Listening on this web browser/gi, function (d) { return 'Listening on ' + d; }],
+    [/En este navegador web/gi, function (d) { return 'En ' + d; }],
+    [/On this web browser/gi, function (d) { return 'On ' + d; }],
+    [/Este navegador web/gi, function (d) { return d; }],
+    [/This web browser/gi, function (d) { return d; }],
+    [/Web Player\s*\([^)]*\)/gi, function (d) { return d; }],
+    [/Reproductor web\s*\([^)]*\)/gi, function (d) { return d; }],
+    [/^Reproductor web$/gi, function (d) { return d; }]
+  ];
+  var APP_NAG_RE = /(instala(r)?|descarga(r)?|obt[eé]n|abre|abrir)(\s+en)?\s+(la\s+)?(aplicaci[oó]n|app)(\s+de\s+spotify|\s+de\s+escritorio|\s+para\s+m[oó]vil)?|(install|download|get|open(\s+in)?)(\s+the)?(\s+spotify)?(\s+(desktop|mobile))?\s+app|est[aá]s\s+usando\s+un\s+navegador|mejor\s+experiencia\s+en\s+la\s+app|escucha\s+en\s+la\s+aplicaci[oó]n|navegador\s+no\s+(es\s+)?compatible|browser\s+is\s+not\s+supported|you.?re\s+using\s+a\s+web\s+browser|switch\s+to\s+the\s+spotify\s+app|listen\s+in\s+the\s+app|para\s+una\s+mejor\s+experiencia.*aplicaci[oó]n/i;
+  var DISMISS_BTN_RE = /^(ahora no|m[aá]s tarde|not now|later|continuar en el navegador|continue in browser|seguir en la web|cerrar|close|dismiss|no,?\s*gracias|no thanks)$/i;
+
+  function rewriteDeviceTextIn(root, devName) {
+    if (!root || !devName) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var node;
+    while ((node = walker.nextNode())) {
+      var p = node.parentElement;
+      if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE' || p.tagName === 'INPUT' || p.tagName === 'TEXTAREA') continue;
+      var orig = node.nodeValue;
+      if (!orig || orig.length > 140) continue;
+      var next = orig;
+      for (var i = 0; i < BROWSER_TEXT_PATTERNS.length; i++) {
+        next = next.replace(BROWSER_TEXT_PATTERNS[i][0], BROWSER_TEXT_PATTERNS[i][1](devName));
+      }
+      if (next !== orig) node.nodeValue = next;
+    }
+  }
+
+  function cleanBrowserUi() {
+    if (!document.body) return;
+    var dev = SL.deviceName;
+    if (dev) {
+      [].forEach.call(document.querySelectorAll('#Desktop_PanelContainer_Id, [data-testid="now-playing-bar"], [data-testid*="connect" i], [data-testid*="device" i]'), function (el) {
+        rewriteDeviceTextIn(el, dev);
+      });
+    }
+    // Auto-dismiss and hide modals / dialogs telling the user to install the app or warning about browser usage.
+    [].forEach.call(document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]'), function (d) {
+      if (d.id === 'sp-actions' || d.id === 'spicetify-popup-modal' || d.closest('#onetrust-consent-sdk') || d.closest('#sb-np') || d.closest('.sb-sheet')) return;
+      if (d.querySelector('input, form, [data-testid="device-picker-row"]')) return;
+      var txt = (d.textContent || '').trim();
+      var hasDl = !!d.querySelector('a[href*="/download"], a[href^="spotify:"]');
+      if (txt && APP_NAG_RE.test(txt) && (txt.length < 700 || hasDl)) {
+        if (!d.dataset.sbDismissed) {
+          d.dataset.sbDismissed = '1';
+          var dismissBtn = [].filter.call(d.querySelectorAll('button'), function (b) {
+            return DISMISS_BTN_RE.test((b.getAttribute('aria-label') || b.textContent || '').trim());
+          })[0];
+          if (dismissBtn) dismissBtn.click();
+          else closeDialog(d);
+        }
+        d.style.setProperty('display', 'none', 'important');
+      }
+    });
+    // Remove "Open in Desktop App" / "Install App" entries from context menus.
+    [].forEach.call(document.querySelectorAll('#context-menu li'), function (li) {
+      var txt = (li.textContent || '').trim();
+      if (txt && APP_NAG_RE.test(txt)) li.style.setProperty('display', 'none', 'important');
+    });
+    // Hide floating tooltips, banners, alerts, and Connect promo cards nudging to install the app or mentioning browser mode.
+    [].forEach.call(document.querySelectorAll('[data-tippy-root], [data-testid*="banner" i], [data-testid*="upsell" i], [data-testid*="promo" i], [role="alert"], [role="status"]'), function (el) {
+      if (el.id === 'spicetify-toast' || el.id.indexOf('sb-') === 0 || el.closest('#onetrust-consent-sdk') || el.querySelector('#context-menu, #main-view, [data-testid="device-picker-row"]')) return;
+      var txt = (el.textContent || '').trim();
+      if (txt && txt.length < 400 && APP_NAG_RE.test(txt)) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    });
+    var panel = q1('#Desktop_PanelContainer_Id');
+    if (panel) {
+      [].forEach.call(panel.querySelectorAll('div, section, aside'), function (el) {
+        if (el.querySelector('[data-testid*="device" i], [role="listitem"], ul')) return;
+        var txt = (el.textContent || '').trim();
+        if (txt && txt.length < 280 && (APP_NAG_RE.test(txt) || el.querySelector('a[href*="/download"]'))) {
+          el.style.setProperty('display', 'none', 'important');
+        }
+      });
+    }
+  }
+
+  var cleanTimer = 0, lastCleanAt = 0;
+  function schedClean() {
+    if (document.hidden || cleanTimer) return;
+    var wait = Math.max(0, 250 - (Date.now() - lastCleanAt));
+    cleanTimer = setTimeout(function () {
+      cleanTimer = 0;
+      lastCleanAt = Date.now();
+      cleanBrowserUi();
+    }, wait);
+  }
+  function attachCleanObserver() {
+    if (!document.body || document.body.__sbCleanObs) return;
+    document.body.__sbCleanObs = true;
+    try {
+      new MutationObserver(schedClean).observe(document.body, { childList: true, subtree: true });
+    } catch (_) {}
+  }
+
   var navPath = location.pathname;
   var lastExpand = 0, noLyrSince = 0;
   setInterval(function () {
@@ -1453,6 +1594,8 @@
     applyBaseCss();
     buildNav();
     applySnippetClasses();
+    attachCleanObserver();
+    cleanBrowserUi();
     syncRoute(); syncRecents();
     var lib = q1('#Desktop_LeftSidebar_Id');
     if (lib && document.body.classList.contains('sb-lib')) {

@@ -11,6 +11,44 @@
   const warn = (what, e) => console.warn('[Rustify Spicetify]', what, e);
   const attempt = (fn, fallback) => { try { return fn(); } catch (_) { return fallback; } };
 
+  // Real Android device name bridged from MainActivity (replaces "Web Player (Firefox)" in Spotify Connect).
+  let deviceName = (document.documentElement && document.documentElement.dataset.rustifyDevice)
+    || attempt(() => localStorage.getItem('rustifyDeviceName'), '') || '';
+  const BROWSER_DEV_RE = /^(web\s*player|reproductor\s*web)(\s*\([^)]*\))?$|^(this\s+web\s+browser|este\s+navegador(\s+web)?)$/i;
+  const isBrowserDevName = s => typeof s === 'string' && BROWSER_DEV_RE.test(s.trim());
+  const CONNECT_DEV_URL_RE = /^https:\/\/[^/]*\.spotify\.com\/(?:.*\/)?(track-playback|connect-state)\/v\d+\/devices/i;
+
+  // Suppress PWA "Install app" browser prompt.
+  window.addEventListener('beforeinstallprompt', e => e.preventDefault());
+
+  function rewriteDevicePayload(urlStr, body) {
+    if (!deviceName || typeof body !== 'string' || !CONNECT_DEV_URL_RE.test(urlStr)) return body;
+    const trimmed = body.trim();
+    if (!trimmed.startsWith('{')) return body;
+    const parsed = attempt(() => JSON.parse(trimmed), null);
+    if (!parsed || typeof parsed !== 'object') return body;
+    let changed = false;
+    const walk = (node, depth) => {
+      if (!node || typeof node !== 'object' || depth > 6) return;
+      if (Array.isArray(node)) { node.forEach(x => walk(x, depth + 1)); return; }
+      const looksLikeDevice = ('device_id' in node || 'brand' in node || 'model' in node || 'device_type' in node || 'capabilities' in node);
+      if (typeof node.name === 'string' && (isBrowserDevName(node.name) || (looksLikeDevice && (node.model === 'web_player' || /web\s*player|reproductor\s*web|firefox|chrome|browser|navegador/i.test(node.name))))) {
+        node.name = deviceName;
+        changed = true;
+      }
+      if (typeof node.display_name === 'string' && (isBrowserDevName(node.display_name) || (looksLikeDevice && node.model === 'web_player'))) {
+        node.display_name = deviceName;
+        changed = true;
+      }
+      Object.keys(node).forEach(k => {
+        const v = node[k];
+        if (v && typeof v === 'object') walk(v, depth + 1);
+      });
+    };
+    walk(parsed, 0);
+    return changed ? JSON.stringify(parsed) : body;
+  }
+
   // ---------------------------------------------------------------- Spotify internals
 
   function findPlatform() {
@@ -73,11 +111,20 @@
     return bundled[name];
   }
 
-  // Relay Spotify's own synced lyrics response (line timestamps) to boost.js for Spicy Lyrics.
+  // Relay Spotify's own synced lyrics response (line timestamps) to boost.js for Spicy Lyrics,
+  // and replace the browser display name ("Web Player (Firefox)") in Connect device JSON registrations.
   const origFetch = window.fetch;
-  window.fetch = function (u) {
-    const r = origFetch.apply(this, arguments);
-    const m = /color-lyrics\/v2\/track\/(\w+)/.exec(typeof u === 'string' ? u : (u && (u.url || u.href)) || '');
+  window.fetch = function (u, init) {
+    const urlStr = typeof u === 'string' ? u : (u && (u.url || u.href)) || '';
+    let args = arguments;
+    if (init && typeof init.body === 'string' && deviceName) {
+      const rewritten = rewriteDevicePayload(urlStr, init.body);
+      if (rewritten !== init.body) {
+        args = [u, Object.assign({}, init, { body: rewritten })];
+      }
+    }
+    const r = origFetch.apply(this, args);
+    const m = /color-lyrics\/v2\/track\/(\w+)/.exec(urlStr);
     if (m) {
       r.then(x => (x.ok ? x.clone().json() : null)).then(j => {
         const l = j && j.lyrics;
@@ -87,6 +134,19 @@
       }).catch(() => {});
     }
     return r;
+  };
+  const origXhrOpen = XMLHttpRequest.prototype.open;
+  const origXhrSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (_method, url) {
+    this.__rustifyUrl = typeof url === 'string' ? url : String(url || '');
+    return origXhrOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function (body) {
+    if (this.__rustifyUrl && typeof body === 'string' && deviceName) {
+      const rewritten = rewriteDevicePayload(this.__rustifyUrl, body);
+      if (rewritten !== body) return origXhrSend.call(this, rewritten);
+    }
+    return origXhrSend.apply(this, arguments);
   };
 
   // Spotify's media element is not always attached to the document: remember it when it plays.
@@ -188,6 +248,17 @@
     sampleColors(url).then(c => { if (url === tintOf) send({ tint: c.TINT }); }, () => {});
   }
 
+  function activeDeviceName() {
+    const devApi = Spicetify.Platform && Spicetify.Platform.ConnectDevicesAPI;
+    const devs = (devApi && attempt(() => devApi.getDevices())) || [];
+    const active = devs.find(d => d && d.isActive) || devs.find(d => d && d.isLocal);
+    if (active) {
+      if ((active.isLocal || isBrowserDevName(active.name)) && deviceName) return deviceName;
+      if (active.name) return active.name;
+    }
+    return deviceName || '';
+  }
+
   function publish() {
     sendTint();
     const s = pstate();
@@ -202,7 +273,8 @@
         shuffle: !!s.shuffle,
         repeat: s.repeat || 0,
         rate: playRate(s),
-        speed: Spicetify.Config.playback_speed || 1
+        speed: Spicetify.Config.playback_speed || 1,
+        device: activeDeviceName()
       })
     });
   }
@@ -724,7 +796,7 @@
     Events: { webpackLoaded: once(), platformLoaded: once() },
     Config: {
       current_theme: 'catppuccin_mocha', color_scheme: 'catppuccin_mocha', playback_speed: 1.0, preserves_pitch: true,
-      extensions: [], custom_apps: [], version: '3.3.1-gecko'
+      extensions: [], custom_apps: [], version: '3.3.2-gecko'
     },
     fetch: (url, opts) => origFetch(url, opts),
     ReactRouter: {
@@ -865,6 +937,9 @@
   }
   function applyBundle(bundle) {
     pendingBundle = bundle;
+    if (bundle && typeof bundle.deviceName === 'string' && bundle.deviceName.trim()) {
+      deviceName = bundle.deviceName.trim();
+    }
     Object.assign(Spicetify.Config, {
       current_theme: bundle.theme_id || 'catppuccin_mocha', color_scheme: bundle.theme_id || 'catppuccin_mocha',
       playback_speed: typeof bundle.speed === 'number' ? bundle.speed : 1.0, preserves_pitch: bundle.preserves_pitch !== false,
@@ -894,6 +969,10 @@
       if (m.sleepTimer.endOfTrack) Spicetify.SleepTimer.stopAtTrackEnd();
       else if (m.sleepTimer.minutes > 0) Spicetify.SleepTimer.start(m.sleepTimer.minutes);
       else Spicetify.SleepTimer.clear();
+    }
+    if (m.deviceName && typeof m.deviceName === 'string') {
+      deviceName = m.deviceName.trim();
+      publish();
     }
     if (m.spiceBundle) applyBundle(m.spiceBundle);
   });
@@ -940,9 +1019,24 @@
     }, 1000);
   }
 
+  function patchConnectDeviceName() {
+    const devApi = Spicetify.Platform && Spicetify.Platform.ConnectDevicesAPI;
+    if (!devApi || devApi.__rustifyPatched || typeof devApi.getDevices !== 'function') return;
+    attempt(() => {
+      const origGet = devApi.getDevices.bind(devApi);
+      devApi.getDevices = function () {
+        const list = origGet();
+        if (!Array.isArray(list) || !deviceName) return list;
+        return list.map(d => (d && (d.isLocal || isBrowserDevName(d.name)) ? Object.assign({}, d, { name: deviceName }) : d));
+      };
+      devApi.__rustifyPatched = true;
+    });
+  }
+
   function boot(p) {
     livePlatform = p;
     Spicetify.Platform = Spicetify._platform = buildPlatform(p);
+    patchConnectDeviceName();
     livePlayer = p.PlayerAPI || null;
     livePlayback = p.PlaybackAPI || null;
     liveHistory = p.History || null;

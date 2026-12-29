@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.core.view.WindowCompat
 import androidx.core.graphics.ColorUtils
 import android.view.inputmethod.InputMethodManager
@@ -305,6 +306,15 @@ class MainActivity : ComponentActivity() {
                     openSpotifyLink(request.uri)
                     return GeckoResult.deny()
                 }
+                val host = uri.host?.lowercase().orEmpty()
+                val path = uri.path?.lowercase().orEmpty()
+                // Never redirect to Spotify's app download page or Play Store install prompt.
+                if ((host == "spotify.com" || host.endsWith(".spotify.com")) && path.startsWith("/download")) {
+                    return GeckoResult.deny()
+                }
+                if (host == "play.google.com" && request.uri.contains("com.spotify.music", ignoreCase = true)) {
+                    return GeckoResult.deny()
+                }
                 // Links that would open a new tab have nowhere to go here: Spotify pages stay in the
                 // app, everything else goes to the browser.
                 if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
@@ -465,6 +475,7 @@ class MainActivity : ComponentActivity() {
                         object : WebExtension.MessageDelegate {
                             override fun onConnect(port: WebExtension.Port) {
                                 nativePort = port
+                                sendPageCommand(JSONObject().put("deviceName", resolveDeviceName()))
                                 pushCurrentBundleToExtension()
                                 loadFailed = false
                                 port.setDelegate(portDelegate)
@@ -734,11 +745,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun resolveDeviceName(): String {
+        val globalName = try {
+            Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        if (!globalName.isNullOrBlank()) return globalName.take(48)
+
+        val btName = try {
+            Settings.Secure.getString(contentResolver, "bluetooth_name")?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        if (!btName.isNullOrBlank()) return btName.take(48)
+
+        val brand = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        val fallback = when {
+            model.isBlank() -> "Android"
+            brand.isBlank() || model.startsWith(brand, ignoreCase = true) -> model
+            else -> "${brand.replaceFirstChar { it.uppercase() }} $model"
+        }
+        return fallback.take(48)
+    }
+
     private fun pushCurrentBundleToExtension() {
         lifecycleScope.launch {
             val bundle = withContext(Dispatchers.IO) {
                 RustCore.buildSpicetifyBundleJson().getOrNull()
             } ?: return@launch
+            bundle.put("deviceName", resolveDeviceName())
             sendPageCommand(JSONObject().put("bundle", bundle))
         }
     }
