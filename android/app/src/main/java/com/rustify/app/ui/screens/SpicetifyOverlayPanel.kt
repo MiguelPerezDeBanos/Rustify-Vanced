@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -140,8 +141,8 @@ fun SpicetifyMarketplaceDrawer(
     val bg = parseHexColor(config.customMainHex) ?: theme?.mainHex?.let(::parseHexColor) ?: Color(0xFF121212)
     val card = parseHexColor(config.customCardHex) ?: theme?.cardHex?.let(::parseHexColor) ?: Color(0xFF181818)
     val text = theme?.textHex?.let(::parseHexColor) ?: Color.White
-    val dim = theme?.subtextHex?.let(::parseHexColor) ?: Color(0xFFB3B3B3)
     val raised = text.copy(alpha = 0.09f).compositeOver(bg)
+    val dim = readableOn(theme?.subtextHex?.let(::parseHexColor) ?: Color(0xFFB3B3B3), text, listOf(bg, card, raised))
 
     LaunchedEffect(notice) {
         if (notice != null) {
@@ -957,5 +958,25 @@ private fun LazyListScope.updatePage(
                 }
             }
         }
+        Text(
+            "Aviso legal: proyecto independiente, sin relación con Spotify AB, Google ni YouTube. No bloquea anuncios, no elude DRM y no desbloquea funciones de pago. Las marcas, portadas y letras pertenecen a sus titulares. Licencias de terceros en el repositorio de GitHub (THIRD_PARTY_NOTICES).",
+            Modifier.padding(horizontal = Gutter, vertical = 24.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
+}
+
+/** Secondary text moved towards [text] until it reaches 4.5:1 on every surface; some themes ship it too dark for a phone. */
+private fun readableOn(color: Color, text: Color, surfaces: List<Color>): Color {
+    fun contrast(a: Color, b: Color): Float {
+        val x = a.luminance() + 0.05f
+        val y = b.luminance() + 0.05f
+        return maxOf(x, y) / minOf(x, y)
+    }
+    for (step in 0..20) {
+        val c = lerp(color, text, step / 20f)
+        if (surfaces.all { contrast(c, it) >= 4.5f }) return c
+    }
+    return text
 }

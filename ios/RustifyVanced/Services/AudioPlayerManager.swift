@@ -120,28 +120,20 @@ final class AudioPlayerManager: ObservableObject {
 
         activeYouTubeTrack = nil
 
-        if track.source == .spotifyImported && track.streamURL.isEmpty {
-            // Try matching on Audius open catalog automatically
-            isBuffering = true
-            Task {
-                let matches = await MusicServices.searchAudius(query: "\(track.title) \(track.artist)")
-                if let hit = matches.first, let url = URL(string: hit.streamURL) {
-                    loadAVPlayer(url: url, track: track)
-                } else {
-                    isBuffering = false
-                    statusMessage = "Sin audio abierto para '\(track.title)'. Prueba a buscar en YouTube Embed o Audius."
-                }
-            }
-            loadLyrics(for: track)
-            return
-        }
-
-        guard let url = URL(string: track.streamURL) else {
+        guard let url = playableURL(for: track) else {
             statusMessage = "URL de audio no válida"
             return
         }
         loadAVPlayer(url: url, track: track)
         loadLyrics(for: track)
+    }
+
+    // The app container moves when the app is reinstalled, so local files are looked up by name.
+    private func playableURL(for track: Track) -> URL? {
+        guard track.source == .localFile, track.id.hasPrefix("local:") else { return URL(string: track.streamURL) }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("LocalAudio", isDirectory: true)
+            .appendingPathComponent(String(track.id.dropFirst("local:".count)))
     }
 
     private func loadAVPlayer(url: URL, track: Track) {
@@ -385,7 +377,7 @@ final class AudioPlayerManager: ObservableObject {
             Task {
                 if let (data, _) = try? await URLSession.shared.data(from: url),
                    let img = UIImage(data: data) {
-                    let artwork = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+                    let artwork = MPMediaItemArtwork(boundsSize: img.size) { @Sendable _ in img }
                     self.cachedArtwork = artwork
                     self.updateNowPlaying()
                 }

@@ -17,7 +17,7 @@ Para mantener el repositorio sano, legal y disponible para toda la comunidad en 
    - En `rust-core/`: ejecuta `cargo test` y asegúrate de que todos los tests pasan sin warnings.
    - En `android/app/src/main/assets/spicetify_ext/`: valida sintaxis JS (`node --check *.js`).
    - En `android/`: compila `./gradlew assembleRelease`.
-   - En `ios/`: verifica compilación con `xcodegen generate` y `xcodebuild` (el workflow de GitHub Actions también valida iOS automáticamente).
+   - En `ios/`: verifica compilación con `xcodegen generate` y `xcodebuild`.
 3. Nunca subas archivos `.jks`, `.keystore`, `.env`, tokens ni binarios compilados (`.apk`, `.ipa`, `.so`).
 
 Al contribuir, aceptas que tus aportaciones se licencien bajo la misma licencia **MIT** del proyecto ([LICENSE](LICENSE)).

@@ -298,7 +298,7 @@ struct SpicetifyStudioView: View {
                 Text("Actualizaciones (GitHub Releases)")
                     .font(.headline)
                     .foregroundColor(theme.textColor)
-                Text("Versión instalada: v3.5.0 · Descarga el .ipa actualizado para AltStore / SideStore.")
+                Text("Versión instalada: v3.6.0 · Descarga el .ipa actualizado para AltStore / SideStore.")
                     .font(.caption)
                     .foregroundColor(theme.subtextColor)
                 TextField("usuario/repo", text: $library.settings.githubRepo)
@@ -341,6 +341,25 @@ struct SpicetifyStudioView: View {
             .background(theme.cardColor)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Aviso legal")
+                    .font(.headline)
+                    .foregroundColor(theme.textColor)
+                Text("Proyecto independiente, sin relación con Spotify AB, Google ni YouTube. No bloquea anuncios, no elude DRM y no desbloquea funciones de pago. Las marcas, portadas y letras pertenecen a sus titulares.")
+                    .font(.caption)
+                    .foregroundColor(theme.subtextColor)
+                if let url = URL(string: "https://github.com/MiguelPerezDeBanos/Rustify-Vanced/blob/main/THIRD_PARTY_NOTICES") {
+                    Link("Licencias de terceros", destination: url)
+                        .font(.caption.bold())
+                        .foregroundColor(theme.accentColor)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.cardColor)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 16)
         }
         .padding(.bottom, 24)
     }
@@ -372,9 +391,9 @@ struct SpicetifyStudioView: View {
         checkingUpdate = true
         defer { checkingUpdate = false }
         do {
-            let info = try await MusicServices.checkGitHubRelease(repo: library.settings.githubRepo, currentVersion: "3.5.0")
+            let info = try await MusicServices.checkGitHubRelease(repo: library.settings.githubRepo, currentVersion: "3.6.0")
             releaseInfo = info
-            updateStatus = info.isNewer ? "Nueva versión v\(info.latestVersion) disponible" : "Tienes la última versión (v3.5.0)"
+            updateStatus = info.isNewer ? "Nueva versión v\(info.latestVersion) disponible" : "Tienes la última versión (v3.6.0)"
         } catch {
             updateStatus = error.localizedDescription
         }

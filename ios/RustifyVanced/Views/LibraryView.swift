@@ -8,8 +8,6 @@ struct LibraryView: View {
     @State private var showFileImporter = false
     @State private var showNewPlaylistAlert = false
     @State private var newPlaylistName = ""
-    @State private var spotifyImportURL = ""
-    @State private var importingSpotify = false
     @State private var selectedPlaylist: UserPlaylist?
 
     private var theme: SpicetifyTheme { library.activeTheme }
@@ -44,40 +42,6 @@ struct LibraryView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-
-                    // Import public Spotify playlist by URL
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Importar lista pública de Spotify")
-                            .font(.subheadline.bold())
-                            .foregroundColor(theme.textColor)
-                        HStack(spacing: 8) {
-                            TextField("https://open.spotify.com/playlist/...", text: $spotifyImportURL)
-                                .font(.caption)
-                                .foregroundColor(theme.textColor)
-                                .padding(10)
-                                .background(theme.mainColor)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Button {
-                                Task { await importSpotifyLink() }
-                            } label: {
-                                if importingSpotify {
-                                    ProgressView().tint(.black)
-                                } else {
-                                    Text("Importar").font(.caption.bold())
-                                }
-                            }
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(theme.accentColor)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .disabled(importingSpotify || spotifyImportURL.trimmingCharacters(in: .whitespaces).isEmpty)
-                        }
-                    }
-                    .padding(12)
-                    .background(theme.cardColor)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal, 16)
 
                     // Playlists
                     if !library.playlists.isEmpty {
@@ -190,19 +154,6 @@ struct LibraryView: View {
                     }
                 }
             }
-        }
-    }
-
-    private func importSpotifyLink() async {
-        importingSpotify = true
-        defer { importingSpotify = false }
-        do {
-            let pl = try await MusicServices.importSpotifyPublicPlaylist(rawURL: spotifyImportURL)
-            library.playlists.insert(pl, at: 0)
-            spotifyImportURL = ""
-            player.statusMessage = "Playlist '\(pl.name)' importada (\(pl.tracks.count) temas)"
-        } catch {
-            player.statusMessage = error.localizedDescription
         }
     }
 }

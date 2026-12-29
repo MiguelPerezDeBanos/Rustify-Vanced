@@ -1,0 +1,49 @@
+name: iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: ios
+      - name: Build unsigned IPA
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild archive -project RustifyVanced.xcodeproj -scheme RustifyVanced -configuration Release -sdk iphoneos -archivePath build/app.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tee build.log | grep -E "error:|warning: unre|ARCHIVE" || { grep -n "error" build.log; exit 1; }
+          V=$(sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)
+          mkdir -p build/Payload ../dist
+          cp -R build/app.xcarchive/Products/Applications/*.app build/Payload/
+          cp ../LICENSE ../THIRD_PARTY_NOTICES ../dist/
+          (cd build && zip -qry "../../dist/RustifyVanced-v$V-iOS-unsigned.ipa" Payload)
+          (cd ../dist && shasum -a 256 *.ipa | tee SHA256SUMS-iOS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RustifyVanced-iOS
+          path: dist/
+      - name: Open it in the simulator
+        working-directory: ios
+        run: |
+          xcodebuild build -quiet -project RustifyVanced.xcodeproj -scheme RustifyVanced -configuration Release -sdk iphonesimulator -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO
+          ID=$(xcrun simctl list devices available | grep -m1 "iPhone 16" | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/sim/Build/Products/Release-iphonesimulator/RustifyVanced.app
+          xcrun simctl launch "$ID" com.rustify.vanced.ios
+          sleep 15
+          mkdir -p shots && xcrun simctl io "$ID" screenshot shots/home.png
+          xcrun simctl spawn "$ID" launchctl list | grep com.rustify.vanced.ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator
+          path: ios/shots/
+          if-no-files-found: ignore

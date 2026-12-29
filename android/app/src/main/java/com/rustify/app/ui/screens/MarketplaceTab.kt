@@ -79,7 +79,7 @@ private fun loadPreview(url: String): Bitmap? {
             connectTimeout = 8000
             readTimeout = 12000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "RustifyVanced/3.3")
+            setRequestProperty("User-Agent", "RustifyVanced/3.6")
         }
         val bytes = conn.inputStream.use { input ->
             val out = java.io.ByteArrayOutputStream()
