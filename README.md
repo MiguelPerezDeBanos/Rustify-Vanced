@@ -7,6 +7,28 @@ Cliente móvil open-source con núcleo en **Rust** y personalización estilo **S
 
 ---
 
+## Capturas
+
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/home.webp" width="220" alt="Inicio"><br>Inicio</td>
+<td align="center"><img src="docs/screenshots/search.webp" width="220" alt="Buscar"><br>Buscar</td>
+<td align="center"><img src="docs/screenshots/album.webp" width="220" alt="Álbum"><br>Álbum</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/player.webp" width="220" alt="Reproductor"><br>Reproductor</td>
+<td align="center"><img src="docs/screenshots/player-menu.webp" width="220" alt="Menú del reproductor"><br>Menú del reproductor</td>
+<td align="center"><img src="docs/screenshots/store.webp" width="220" alt="Tienda de Spicetify"><br>Tienda de Spicetify</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/plugins.webp" width="220" alt="Plugins"><br>Plugins</td>
+<td align="center"><img src="docs/screenshots/themes.webp" width="220" alt="Temas"><br>Temas</td>
+<td align="center"><img src="docs/screenshots/playlist.webp" width="220" alt="Playlist"><br>Playlist</td>
+</tr>
+</table>
+
+---
+
 ## Características
 
 ### Android (`android/` + `rust-core/`)
